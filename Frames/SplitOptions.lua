@@ -631,7 +631,15 @@ local function CreateGroupHeader(parent, style)
 
     local function OpenGroupOptions()
         if header.selectable and header.onItemClick and header.ID then
+            local owner = header.owner
+            local wasCollapsed = owner and header.groupKey and IsGroupCollapsed(owner, header.groupKey)
+            if wasCollapsed then
+                owner.groupCollapsed[header.groupKey] = false
+            end
             header:onItemClick(header.ID)
+            if wasCollapsed and owner.itemData then
+                owner:AddItems(owner.itemData)
+            end
             return true
         end
         return false
@@ -736,7 +744,7 @@ local function CreateGroupHeader(parent, style)
     end)
 
     header:SetScript('OnClick', function(_, mouseButton)
-        HandleGroupClick(mouseButton, false)
+        HandleGroupClick(mouseButton, true)
     end)
 
     header:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
