@@ -14,6 +14,8 @@ local COMPACT_ICON_SIZE = 24
 local EXPANDED_ICON_SIZE = 20
 local EXPANDED_ICON_GAP = 6
 local EXPANDED_ICON_NUDGE = 6
+local HOVER_DURATION = 0.15
+local HOVER_GLOW_ALPHA = 0.3
 
 menuItem.COMPACT_SIZE = COMPACT_SIZE
 
@@ -78,20 +80,54 @@ local function LayoutExpandedIcon(button, inset)
     end
 end
 
-local function ApplyTextState(button, selected, hovered)
+local function ApplyVisual(button, r, g, b, a, glowAlpha)
+    local v = button.visual
+    v[1], v[2], v[3], v[4], v[5] = r, g, b, a, glowAlpha
+    button.text:SetTextColor(r, g, b, a)
+    if button.icon and not IsSpriteIcon(button.iconSpec) then
+        button.icon:SetVertexColor(r, g, b, a)
+    end
+    button.hoverGlow:SetAlpha(glowAlpha)
+end
+
+local function OnVisualUpdate(button, elapsed)
+    local t = math.min(button.visualProgress + elapsed / HOVER_DURATION, 1)
+    button.visualProgress = t
+    local from, to = button.visualFrom, button.visualTo
+    ApplyVisual(button,
+        from[1] + (to[1] - from[1]) * t,
+        from[2] + (to[2] - from[2]) * t,
+        from[3] + (to[3] - from[3]) * t,
+        from[4] + (to[4] - from[4]) * t,
+        from[5] + (to[5] - from[5]) * t)
+    if t >= 1 then
+        button:SetScript('OnUpdate', nil)
+    end
+end
+
+local function ApplyTextState(button, selected, hovered, instant)
     local th = EXFrames.Theme
     local color = selected and th.white or (hovered and th.text or th.textMuted)
-    if button.text then
-        button.text:SetTextColor(unpack(color))
-    end
-    if button.icon then
-        if IsSpriteIcon(button.iconSpec) then
-            ApplyIconState(button, selected)
-        else
-            button.icon:SetVertexColor(unpack(color))
-        end
+    local compact = button.__owner and button.__owner.isCompact
+    local glowAlpha = (hovered and not selected and not compact) and HOVER_GLOW_ALPHA or 0
+    if button.icon and IsSpriteIcon(button.iconSpec) then
+        ApplyIconState(button, selected)
     end
     ApplySelectionChrome(button, selected)
+
+    if instant then
+        button:SetScript('OnUpdate', nil)
+        ApplyVisual(button, color[1], color[2], color[3], color[4], glowAlpha)
+        return
+    end
+
+    local from, to = button.visualFrom, button.visualTo
+    for i = 1, 5 do
+        from[i] = button.visual[i]
+    end
+    to[1], to[2], to[3], to[4], to[5] = color[1], color[2], color[3], color[4], glowAlpha
+    button.visualProgress = 0
+    button:SetScript('OnUpdate', OnVisualUpdate)
 end
 
 local function StyleButton(f, isMain)
@@ -104,6 +140,18 @@ local function StyleButton(f, isMain)
     text:SetWordWrap(false)
     text:SetTextColor(unpack(th.textMuted))
     f.text = text
+
+    local hoverGlow = f:CreateTexture(nil, 'ARTWORK', nil, -1)
+    hoverGlow:SetTexture(EXFrames.assets.textures.splitOptions.glow)
+    hoverGlow:SetVertexColor(1, 1, 1, 1)
+    hoverGlow:SetAllPoints()
+    hoverGlow:SetAlpha(0)
+    f.hoverGlow = hoverGlow
+
+    f.visual = { th.textMuted[1], th.textMuted[2], th.textMuted[3], th.textMuted[4], 0 }
+    f.visualFrom = {}
+    f.visualTo = {}
+    f.visualProgress = 1
 
     if (isMain) then
         local accentBar = f:CreateTexture(nil, 'ARTWORK', nil, 1)
@@ -216,7 +264,7 @@ local function ApplyCompactLayout(f, compact)
             f.main.expand:Show()
         end
     end
-    ApplyTextState(f.main, f.isSelected, false)
+    ApplyTextState(f.main, f.isSelected, false, true)
 end
 
 local function ConfigureFrame(f)
@@ -272,6 +320,7 @@ local function ConfigureFrame(f)
         else
             self.main.icon:SetTexture(icon)
             self.main.icon:SetTexCoord(0, 1, 0, 1)
+            self.main.icon:SetVertexColor(unpack(self.main.visual, 1, 4))
         end
         self.main.icon:Show()
         self.main.icon:SetAlpha(1)
@@ -334,8 +383,12 @@ local function ConfigureFrame(f)
         subButton.onClick = nil
         subButton.isSelected = false
 
-        subButton:Observe('isSelected', function(selected, _, _, self)
-            ApplyTextState(self, selected, self:IsMouseOver())
+        subButton:Observe('isSelected', function(selected, wasSelected, _, self)
+            if selected == wasSelected then
+                return
+            end
+            local hovered = self:IsMouseOver()
+            ApplyTextState(self, selected, hovered, not hovered)
         end)
 
         subButton:SetScript('OnClick', function(self)
@@ -363,7 +416,7 @@ local function ConfigureFrame(f)
             self.subButtons[idx].text:SetText(item.name)
             self.subButtons[idx].onClick = item.onClick
             self.subButtons[idx].data = item.data
-            ApplyTextState(self.subButtons[idx], self.subButtons[idx].isSelected, false)
+            ApplyTextState(self.subButtons[idx], self.subButtons[idx].isSelected, false, true)
 
             local prev = self.subButtons[idx - 1]
             if (prev) then
@@ -395,8 +448,12 @@ local function ConfigureFrame(f)
         end
     end
 
-    f:Observe('isSelected', function(selected, _, _, self)
-        ApplyTextState(self.main, selected, self.main:IsMouseOver())
+    f:Observe('isSelected', function(selected, wasSelected, _, self)
+        if selected == wasSelected then
+            return
+        end
+        local hovered = self.main:IsMouseOver()
+        ApplyTextState(self.main, selected, hovered, not hovered)
     end)
 
     f:Observe('isExpanded', function(expanded, _, _, self)
@@ -464,7 +521,7 @@ menuItem.Create = function(self, parent)
             f.main.expand:Hide()
             f.main.expand.icon:SetRotation(math.rad(-90))
         end
-        ApplyTextState(f.main, false, false)
+        ApplyTextState(f.main, false, false, true)
         if (f.isCompact) then
             f.isCompact = false
             ApplyCompactLayout(f, false)

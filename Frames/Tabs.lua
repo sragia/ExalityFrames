@@ -42,16 +42,44 @@ local function ApplyTabTexture(tex, key)
     tex:SetVertexColor(1, 1, 1, 1)
 end
 
-local function ApplyTabVisual(button, active, hovered)
+local HOVER_DURATION = 0.15
+
+local function OnTextFadeUpdate(button, elapsed)
+    local t = math.min(button.textProgress + elapsed / HOVER_DURATION, 1)
+    button.textProgress = t
+    local current, from, to = button.textCurrent, button.textFrom, button.textTo
+    for i = 1, 4 do
+        current[i] = from[i] + (to[i] - from[i]) * t
+    end
+    button.text:SetVertexColor(current[1], current[2], current[3], current[4])
+    if t >= 1 then
+        button:SetScript('OnUpdate', nil)
+    end
+end
+
+local function ApplyTabVisual(button, active, hovered, animate)
     local theme = EXFrames.Theme
 
     ApplyTabTexture(button.bg, active and 'active' or 'inactive')
 
-    if active or hovered then
-        button.text:SetVertexColor(unpack(theme.white))
-    else
-        button.text:SetVertexColor(unpack(theme.textMuted))
+    local color = (active or hovered) and theme.white or theme.textMuted
+    local current, from, to = button.textCurrent, button.textFrom, button.textTo
+    to[1], to[2], to[3], to[4] = color[1], color[2], color[3], color[4]
+
+    if not animate then
+        button:SetScript('OnUpdate', nil)
+        for i = 1, 4 do
+            current[i] = to[i]
+        end
+        button.text:SetVertexColor(current[1], current[2], current[3], current[4])
+        return
     end
+
+    for i = 1, 4 do
+        from[i] = current[i]
+    end
+    button.textProgress = 0
+    button:SetScript('OnUpdate', OnTextFadeUpdate)
 end
 
 local function CreateTabButton(parent)
@@ -65,6 +93,10 @@ local function CreateTabButton(parent)
     text:SetPoint('CENTER', 0, 0)
     text:SetWidth(0)
     button.text = text
+    button.textCurrent = {}
+    button.textFrom = {}
+    button.textTo = {}
+    button.textProgress = 1
 
     local bg = button:CreateTexture(nil, 'BACKGROUND')
     bg:SetPoint('TOPLEFT', -SHADOW_LEFT, SHADOW_TOP)
@@ -73,7 +105,8 @@ local function CreateTabButton(parent)
 
     button.SetActive = function(self, active)
         self.isActive = active and true or false
-        ApplyTabVisual(self, self.isActive, false)
+        local hovered = self:IsMouseOver()
+        ApplyTabVisual(self, self.isActive, hovered, hovered)
     end
 
     button.SetText = function(self, label)
@@ -82,11 +115,11 @@ local function CreateTabButton(parent)
     end
 
     button:SetScript('OnEnter', function(self)
-        ApplyTabVisual(self, self.isActive, true)
+        ApplyTabVisual(self, self.isActive, true, true)
     end)
 
     button:SetScript('OnLeave', function(self)
-        ApplyTabVisual(self, self.isActive, false)
+        ApplyTabVisual(self, self.isActive, false, true)
     end)
 
     button:SetScript('OnClick', function(self, mouseButton)

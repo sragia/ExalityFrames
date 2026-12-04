@@ -136,9 +136,14 @@ local function ConfigureFrame(f)
         self.onClick = onClick
     end
 
-    f.SetIcon = function(self, texture, width, height)
+    f.SetIcon = function(self, texture, width, height, texCoord)
         if texture then
             self.icon:SetTexture(texture)
+            if texCoord then
+                self.icon:SetTexCoord(unpack(texCoord))
+            else
+                self.icon:SetTexCoord(0, 1, 0, 1)
+            end
             self.icon:SetSize(width or 14, height or 14)
             self.icon:Show()
         else
@@ -159,7 +164,7 @@ local function ConfigureFrame(f)
 
         if option.icon then
             local path = option.icon.file or option.icon.texture
-            self:SetIcon(path, option.icon.width or 14, option.icon.height or 14)
+            self:SetIcon(path, option.icon.width or 14, option.icon.height or 14, option.icon.texCoord)
         else
             self:SetIcon(nil)
         end

@@ -41,6 +41,13 @@ local function ConfigureFrame(f)
         text:SetText(value)
     end
 
+    -- 0 keeps the text on one line; a width wraps it.
+    f.SetTextWidth = function(self, width)
+        local wrap = width and width > 0
+        text:SetWidth(wrap and width or 0)
+        text:SetJustifyH(wrap and 'LEFT' or 'CENTER')
+    end
+
     f.SetFontSize = function(self, size)
         text:SetFont(EXFrames.assets.font.default(), size or 10, 'OUTLINE')
     end
@@ -95,6 +102,7 @@ tooltip.Get = function(self, options, parent)
     end
 
     tooltip:SetText(options.text)
+    tooltip:SetTextWidth(options.width)
 
     tooltip.Destroy = function(self)
         self.anchor = nil

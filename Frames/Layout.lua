@@ -285,7 +285,7 @@ layout.Create = function(self, parent, options)
             return f
         end
     end
-    local f = CreateFrame('Frame', parent or UIParent)
+    local f = CreateFrame('Frame', nil, parent or UIParent)
     ConfigureFrame(f)
     f:Configure(options)
     f:Show()
@@ -295,7 +295,7 @@ end
 layout.CreateDedicated = function(self, parent, options)
     parent, options = EXFrames.FrameBase.ResolveCreateArgs(parent, options)
     options = options or {}
-    local f = CreateFrame('Frame', parent or UIParent)
+    local f = CreateFrame('Frame', nil, parent or UIParent)
     ConfigureFrame(f)
     f._layoutDedicated = true
     f:Configure(options)

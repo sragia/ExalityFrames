@@ -15,6 +15,9 @@ local MAX_WIDTH = 320
 local ICON_COLUMN = 28
 local ROW_TEXT_INSET = 6
 local ANCHOR_GAP = 4
+local SEARCH_HEIGHT = 24
+local SEARCH_GAP = 6
+local SEARCH_MAX_ROWS = 10
 
 local STYLES = {
     default = { rowHeight = 24, minWidth = 140, iconSize = 18, iconLeft = 4 },
@@ -269,6 +272,32 @@ local function createRowArt(row, style, theme)
     end
 end
 
+local function createRowWidgets(row, style, theme)
+    createRowArt(row, style, theme)
+
+    local icon = row:CreateTexture(nil, 'ARTWORK')
+    icon:SetSize(style.iconSize, style.iconSize)
+    icon:SetPoint('LEFT', row, 'LEFT', style.iconLeft, 0)
+    row.icon = icon
+
+    local label = row:CreateFontString(nil, 'OVERLAY')
+    label:SetFont(EXFrames.assets.font.default(), 10, 'OUTLINE')
+    label:SetPoint('LEFT', icon, 'RIGHT', 6, 0)
+    label:SetPoint('RIGHT', row, 'RIGHT', -6, 0)
+    label:SetJustifyH('LEFT')
+    row.label = label
+
+    local divider = row:CreateTexture(nil, 'ARTWORK')
+    divider:SetTexture(EXFrames.assets.textures.solidWhite)
+    divider:SetVertexColor(unpackColor(nil, theme.border))
+    divider:SetHeight(EXFrames:ScalePixels(1, row))
+    divider:SetPoint('LEFT', row, 'LEFT', ROW_TEXT_INSET, 0)
+    divider:SetPoint('RIGHT', row, 'RIGHT', -ROW_TEXT_INSET, 0)
+    divider:SetSnapToPixelGrid(true)
+    divider:SetTexelSnappingBias(0)
+    row.divider = divider
+end
+
 local function createPanel(frameName, styleKey)
     local theme = EXFrames.Theme
     local style = STYLES[styleKey]
@@ -331,29 +360,7 @@ local function createPanel(frameName, styleKey)
             row:RegisterForClicks('AnyUp')
 
             if not row.bg then
-                createRowArt(row, style, theme)
-
-                local icon = row:CreateTexture(nil, 'ARTWORK')
-                icon:SetSize(style.iconSize, style.iconSize)
-                icon:SetPoint('LEFT', row, 'LEFT', style.iconLeft, 0)
-                row.icon = icon
-
-                local label = row:CreateFontString(nil, 'OVERLAY')
-                label:SetFont(EXFrames.assets.font.default(), 10, 'OUTLINE')
-                label:SetPoint('LEFT', icon, 'RIGHT', 6, 0)
-                label:SetPoint('RIGHT', row, 'RIGHT', -6, 0)
-                label:SetJustifyH('LEFT')
-                row.label = label
-
-                local divider = row:CreateTexture(nil, 'ARTWORK')
-                divider:SetTexture(EXFrames.assets.textures.solidWhite)
-                divider:SetVertexColor(unpackColor(nil, theme.border))
-                divider:SetHeight(EXFrames:ScalePixels(1, row))
-                divider:SetPoint('LEFT', row, 'LEFT', ROW_TEXT_INSET, 0)
-                divider:SetPoint('RIGHT', row, 'RIGHT', -ROW_TEXT_INSET, 0)
-                divider:SetSnapToPixelGrid(true)
-                divider:SetTexelSnappingBias(0)
-                row.divider = divider
+                createRowWidgets(row, style, theme)
             end
 
             configureRow(row, entry, theme, f)
@@ -385,6 +392,7 @@ local function createPanel(frameName, styleKey)
                     return
                 end
                 if frame:IsMouseOver() then return end
+                if frame.scroll and frame.scroll.draggingThumb then return end
                 if frame.anchorBtn and frame.anchorBtn:IsMouseOver() then return end
                 frame:Hide()
             end)
@@ -398,6 +406,143 @@ local function createPanel(frameName, styleKey)
             end
         end)
     end
+
+    return panel
+end
+
+local function filterEntries(entries, text)
+    text = string.lower(strtrim(text or ''))
+    if text == '' then
+        return entries
+    end
+    local filtered = {}
+    for _, entry in ipairs(entries) do
+        local label = string.lower(entry.text or entry.label or '')
+        if label:find(text, 1, true) then
+            filtered[#filtered + 1] = entry
+        end
+    end
+    return filtered
+end
+
+-- Drawer panel with a search box above a scrolling list
+local function createSearchPanel(frameName)
+    local theme = EXFrames.Theme
+    local panel = createPanel(frameName, 'drawer')
+    local style = panel.style
+
+    local search = CreateFrame('EditBox', nil, panel)
+    search:SetAutoFocus(false)
+    search:SetHeight(SEARCH_HEIGHT)
+    search:SetPoint('TOPLEFT', PADDING, -PADDING)
+    search:SetPoint('TOPRIGHT', -PADDING, -PADDING)
+    search:SetFont(EXFrames.assets.font.default(), 11, 'OUTLINE')
+    search:SetTextColor(unpackColor(nil, theme.text))
+    search:SetTextInsets(8, 8, 0, 0)
+    search:SetMaxLetters(64)
+    panel.search = search
+
+    local searchBg = search:CreateTexture(nil, 'BACKGROUND')
+    searchBg:SetAllPoints()
+    local searchBorder = search:CreateTexture(nil, 'OVERLAY')
+    searchBorder:SetAllPoints()
+
+    local placeholder = search:CreateFontString(nil, 'OVERLAY')
+    placeholder:SetFont(EXFrames.assets.font.default(), 11, 'OUTLINE')
+    placeholder:SetPoint('LEFT', 8, 0)
+    placeholder:SetText('Search')
+    placeholder:SetTextColor(unpackColor(nil, theme.textMuted))
+
+    local scroll = EXFrames:GetFrame('smooth-scroll-frame'):Create()
+    scroll:SetParent(panel)
+    scroll:SetFrameLevel(panel:GetFrameLevel() + 1)
+    scroll:SetPoint('TOPLEFT', search, 'BOTTOMLEFT', 0, -SEARCH_GAP)
+    scroll:SetPoint('BOTTOMRIGHT', -PADDING, PADDING)
+    scroll.scrollStep = (style.rowHeight + ROW_GAP) * 3
+    panel.scroll = scroll
+
+    local empty = scroll:CreateFontString(nil, 'OVERLAY')
+    empty:SetFont(EXFrames.assets.font.default(), 10, 'OUTLINE')
+    empty:SetPoint('TOP', 0, -8)
+    empty:SetText('No matches')
+    empty:SetTextColor(unpackColor(nil, theme.textMuted))
+    empty:Hide()
+
+    panel.searchRowPool = CreateFramePool('Button', scroll.child)
+
+    panel.ApplyFilter = function(f, text)
+        f.searchRowPool:ReleaseAll()
+        local entries = filterEntries(f.allEntries or {}, text)
+        local child = scroll.child
+        local y = 0
+        for _, entry in ipairs(entries) do
+            local row = f.searchRowPool:Acquire()
+            row:SetParent(child)
+            row:SetHeight(style.rowHeight)
+            row:RegisterForClicks('AnyUp')
+            if not row.bg then
+                createRowWidgets(row, style, theme)
+            end
+            row:ClearAllPoints()
+            row:SetPoint('TOPLEFT', child, 'TOPLEFT', 0, -y)
+            row:SetPoint('TOPRIGHT', child, 'TOPRIGHT', 0, -y)
+            configureRow(row, entry, theme, f)
+            row:Show()
+            y = y + style.rowHeight + ROW_GAP
+        end
+        empty:SetShown(#entries == 0)
+        scroll:UpdateScrollChild(f.listWidth, math.max(y - ROW_GAP, 1))
+        scroll:SetVerticalScroll(0)
+    end
+
+    search:SetScript('OnTextChanged', function(editBox, userInput)
+        local text = editBox:GetText() or ''
+        placeholder:SetShown(text == '')
+        if userInput then
+            panel:ApplyFilter(text)
+        end
+    end)
+    search:SetScript('OnEscapePressed', function()
+        panel:Hide()
+    end)
+    search:SetScript('OnEnterPressed', function(editBox)
+        editBox:ClearFocus()
+    end)
+    search:SetScript('OnEditFocusGained', function()
+        searchBorder:SetVertexColor(unpackColor(nil, theme.accent))
+    end)
+    search:SetScript('OnEditFocusLost', function()
+        searchBorder:SetVertexColor(1, 1, 1, 1)
+    end)
+
+    panel.ShowSearch = function(f, anchorBtn, entries)
+        f.allEntries = entries
+        f.anchorBtn = anchorBtn
+        f.anchorWidth = anchorBtn:GetWidth()
+
+        local width = measureWidth(f, entries)
+        if #entries > SEARCH_MAX_ROWS then
+            width = width + scroll.scrollbarWidth + (scroll.scrollbarPadding * 2)
+        end
+        f.listWidth = width
+        local visible = math.max(1, math.min(#entries, SEARCH_MAX_ROWS))
+        local listHeight = (visible * style.rowHeight) + ((visible - 1) * ROW_GAP)
+        f:SetSize(width + (PADDING * 2), (PADDING * 2) + SEARCH_HEIGHT + SEARCH_GAP + listHeight)
+
+        applyRowAtlas(searchBg, 'simpleBg')
+        applyRowAtlas(searchBorder, 'simpleBorderOff')
+        search:SetText('')
+        placeholder:Show()
+
+        f:Show()
+        positionPanel(f, anchorBtn)
+        f:ApplyFilter('')
+        search:SetFocus()
+    end
+
+    panel:HookScript('OnHide', function()
+        search:ClearFocus()
+    end)
 
     return panel
 end
@@ -473,6 +618,36 @@ listMenu.ShowAt = function(self, anchorBtn, entries, styleKey)
         end
     end
     target:ShowAt(anchorBtn, entries)
+end
+
+listMenu.GetSearchPanel = function(self)
+    if not self.panels then
+        self:Init()
+    end
+    if not self.panels.search then
+        self.panels.search = createSearchPanel(addonName .. 'ListMenu_search')
+    end
+    return self.panels.search
+end
+
+---Drawer styled list with a search box. Entries are filtered by their text.
+listMenu.ShowSearchAt = function(self, anchorBtn, entries)
+    if not anchorBtn then return end
+    local target = self:GetSearchPanel()
+    for _, panel in pairs(self.panels) do
+        if panel ~= target then
+            panel:Hide()
+        end
+    end
+    target:ShowSearch(anchorBtn, entries)
+end
+
+listMenu.ToggleSearchAt = function(self, anchorBtn, entries)
+    if self:IsOpen() and self:GetAnchor() == anchorBtn then
+        self:Hide()
+        return
+    end
+    self:ShowSearchAt(anchorBtn, entries)
 end
 
 ---@param styleKey? 'default'|'drawer'

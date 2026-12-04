@@ -19,6 +19,8 @@ dropdown.Init = function(self)
 end
 
 local DEFAULT_ICON_SIZE = 20
+local OPEN_DURATION = 0.12
+local OPEN_SCALE_FROM = 0.85
 
 local function GetCenterSquareTexCoord(imageSize)
     if not imageSize then
@@ -418,6 +420,9 @@ local function ConfigureFrame(f, options)
         end
 
         f:SetScript('OnMouseDown', function()
+            if f.isDisabled then
+                return
+            end
             local isOpen = not f.isOpen
             EXFrames:Callback(isOpen and 'dropdownOpen' or 'dropdownClose', f.dropdownId)
             f:SetValue('isOpen', isOpen)
@@ -435,8 +440,10 @@ local function ConfigureFrame(f, options)
                 end
                 f.optionContainer:Show()
                 PopulateOptions(f, f.options or {}, f.frameOptions, f.value)
+                f.optionContainer.openAnim:Restart()
                 chevron:SetRotation(math.rad(180))
             else
+                f.optionContainer.openAnim:Stop()
                 f.optionContainer:Hide()
                 chevron:SetRotation(math.rad(0))
             end
@@ -484,6 +491,20 @@ local function ConfigureFrame(f, options)
         optionContainer:Hide()
         optionContainer:SetScript('OnEnter', function() end)
         optionContainer:SetScript('OnLeave', function() end)
+
+        local openAnim = optionContainer:CreateAnimationGroup()
+        local openFade = openAnim:CreateAnimation('Alpha')
+        openFade:SetFromAlpha(0)
+        openFade:SetToAlpha(1)
+        openFade:SetDuration(OPEN_DURATION)
+        openFade:SetSmoothing('OUT')
+        local openGrow = openAnim:CreateAnimation('Scale')
+        openGrow:SetScaleFrom(1, OPEN_SCALE_FROM)
+        openGrow:SetScaleTo(1, 1)
+        openGrow:SetOrigin('TOP', 0, 0)
+        openGrow:SetDuration(OPEN_DURATION)
+        openGrow:SetSmoothing('OUT')
+        optionContainer.openAnim = openAnim
         local optionContainerBg = optionContainer:CreateTexture(nil, 'BACKGROUND')
         optionContainerBg:SetTexture(EXFrames.assets.textures.solidWhite)
         optionContainerBg:SetVertexColor(unpack(EXFrames.Theme.backgroundDeep))
@@ -520,6 +541,7 @@ local function ConfigureFrame(f, options)
         self.frameOptions.isFontDropdown = option.isFontDropdown
         self.frameOptions.isTextureDropdown = option.isTextureDropdown
         self.onChange = option.onChange
+        self:SetDisabled(option.disabled and true or false)
         if option.currentValue then
             local value = option.currentValue()
             if value ~= nil then
@@ -528,6 +550,14 @@ local function ConfigureFrame(f, options)
                 self.value = nil
                 UpdateClosedValueDisplay(self, nil)
             end
+        end
+    end
+
+    f.SetDisabled = function(self, disabled)
+        self.isDisabled = disabled
+        self:SetAlpha(disabled and 0.5 or 1)
+        if disabled then
+            self:SetValue('isOpen', false)
         end
     end
 
@@ -586,6 +616,7 @@ dropdown.Create = function(self, options, parent)
         self.optionData = nil
         self.getOptionsFn = nil
         self:SetValue('isOpen', false)
+        self:SetDisabled(false)
         dropdown.pool:Release(self)
     end
     input:Show()

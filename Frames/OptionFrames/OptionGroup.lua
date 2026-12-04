@@ -72,6 +72,17 @@ local function ApplyExpandIconColor(f)
     f.expandIcon:SetVertexColor(unpack(color))
 end
 
+-- option.info: { { label, depends? } }; entries whose depends returns false are left out.
+local function GetInfoText(option)
+    local lines = {}
+    for _, entry in ipairs(option and option.info or {}) do
+        if not entry.depends or entry.depends() then
+            table.insert(lines, entry.label)
+        end
+    end
+    return table.concat(lines, '\n\n')
+end
+
 local function UpdateExpandIcon(f)
     local icons = EXFrames.assets.textures.icon
     if f.isExpanded then
@@ -124,6 +135,35 @@ local function ConfigureFrame(f)
     expandIcon:SetSize(14, 14)
     expandIcon:SetPoint('RIGHT', -10, 0)
     f.expandIcon = expandIcon
+
+    local info = CreateFrame('Frame', nil, header)
+    info:SetSize(14, 14)
+    info:EnableMouse(true)
+    local infoIcon = info:CreateTexture(nil, 'OVERLAY')
+    infoIcon:SetTexture(EXFrames.assets.textures.icon.info)
+    infoIcon:SetAllPoints()
+    infoIcon:SetVertexColor(unpack(th.textMuted))
+    info:SetScript('OnEnter', function(self)
+        local text = GetInfoText(f.optionData)
+        if text == '' then
+            return
+        end
+        infoIcon:SetVertexColor(unpack(EXFrames.Theme.white))
+        if not self.tooltip then
+            self.tooltip = EXFrames:GetFrame('tooltip'):Get({ text = '', width = 280 }, self)
+        end
+        self.tooltip:SetText(text)
+        self.tooltip:ShowTooltip()
+    end)
+    local function hideInfoTooltip(self)
+        infoIcon:SetVertexColor(unpack(EXFrames.Theme.textMuted))
+        if self.tooltip and self.tooltip:IsShown() then
+            self.tooltip:HideTooltip()
+        end
+    end
+    info:SetScript('OnLeave', hideInfoTooltip)
+    info:SetScript('OnHide', hideInfoTooltip)
+    f.info = info
 
     local accent = f:CreateTexture(nil, 'ARTWORK')
     accent:SetTexture(EXFrames.assets.textures.solidWhite)
@@ -297,6 +337,21 @@ local function ConfigureFrame(f)
         else
             self.expandIcon:Hide()
             self.header:EnableMouse(false)
+        end
+        self.info:ClearAllPoints()
+        if self.collapsible then
+            self.info:SetPoint('RIGHT', self.expandIcon, 'LEFT', -8, 0)
+        else
+            self.info:SetPoint('RIGHT', -10, 0)
+        end
+        local hasInfo = GetInfoText(option) ~= ''
+        self.info:SetShown(hasInfo)
+        self.title:ClearAllPoints()
+        self.title:SetPoint('LEFT', 10, 0)
+        if hasInfo then
+            self.title:SetPoint('RIGHT', self.info, 'LEFT', -6, 0)
+        else
+            self.title:SetPoint('RIGHT', -28, 0)
         end
         self.expandSessionKey = self.expandSessionKey or option.expandSessionKey
         local expanded = option.expanded

@@ -82,6 +82,9 @@ local PREVIEW_ICON = {
     eyeOff = { 16, 16 },
 }
 local STATUS_ICON = 12
+local STATUS_TEXTURES = {
+    warning = 'Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew',
+}
 local ACTION_ICON = {
     eye = { 18, 14 },
     eyeOff = { 18, 18 },
@@ -109,6 +112,13 @@ local SCROLL_FIT_EPSILON = 1
 
 local DEFAULT_CATEGORY_BG = { 0.18, 0.18, 0.18, 0.7 }
 local DEFAULT_CATEGORY_TEXT = { 0.65, 0.65, 0.65, 1 }
+
+-- Texture and coords of an atlas icon, for buttons elsewhere that match the split view (chevrons, eye, ...).
+splitOptions.GetAtlasIcon = function(self, key)
+    local rect = RECTS[key]
+    return EXFrames.assets.textures.splitOptions.atlas,
+        { rect[1] / ATLAS_W, (rect[3] + 1) / ATLAS_W, rect[2] / ATLAS_H, (rect[4] + 1) / ATLAS_H }
+end
 
 local function ApplyAtlas(tex, key, sliced)
     local rect = RECTS[key]
@@ -194,20 +204,75 @@ local function RowHeight(parent, kind, style)
     return EXFrames:ScalePixel(height, parent)
 end
 
-local function ApplyItemVisual(button, active, hovered)
-    local keys = STYLE_KEYS[button.itemStyle] or STYLE_KEYS.simple
-    local useActive = active or hovered
-    ApplyAtlas(button.bg, keys.bg, true)
-    ApplyAtlas(button.border, useActive and keys.borderOn or keys.borderOff, true)
-    ApplyAtlas(button.glow, useActive and keys.glowOn or keys.glowOff, true)
-    local alpha = (hovered and not active) and 0.5 or 1
-    local glowAlpha = active and 0.8 or 0.65
-    if hovered and not active then
-        glowAlpha = 0.45
+local HOVER_DURATION = 0.15
+local ITEM_TEXT_HOVER = { 1, 1, 1, 1 }
+
+-- Alphas of border off, glow off, border on, glow on
+local CHROME_STATES = {
+    idle = { 1, 0.65, 0, 0 },
+    hover = { 0, 0, 0.5, 0.45 },
+    active = { 0, 0, 1, 0.8 },
+}
+
+local function SetChromeValues(button, v)
+    button.border:SetAlpha(v[1])
+    button.glow:SetAlpha(v[2])
+    button.borderOn:SetAlpha(v[3])
+    button.glowOn:SetAlpha(v[4])
+    button.text:SetTextColor(v[5], v[6], v[7], v[8])
+end
+
+local function OnChromeUpdate(button, elapsed)
+    local t = math.min(button.chromeProgress + elapsed / HOVER_DURATION, 1)
+    button.chromeProgress = t
+    local current, from, to = button.chromeCurrent, button.chromeFrom, button.chromeTo
+    for i = 1, 8 do
+        current[i] = from[i] + (to[i] - from[i]) * t
     end
-    button.bg:SetAlpha(1)
-    button.border:SetAlpha(alpha)
-    button.glow:SetAlpha(glowAlpha)
+    SetChromeValues(button, current)
+    if t >= 1 then
+        button:SetScript('OnUpdate', nil)
+    end
+end
+
+-- Slices depend on size, so this runs on create and resize. ApplyAtlas resets alpha, so restore it.
+local function ApplyItemAtlases(button)
+    local keys = STYLE_KEYS[button.itemStyle] or STYLE_KEYS.simple
+    ApplyAtlas(button.bg, keys.bg, true)
+    ApplyAtlas(button.border, keys.borderOff, true)
+    ApplyAtlas(button.glow, keys.glowOff, true)
+    ApplyAtlas(button.borderOn, keys.borderOn, true)
+    ApplyAtlas(button.glowOn, keys.glowOn, true)
+    SetChromeValues(button, button.chromeCurrent)
+end
+
+local function ApplyItemVisual(button, active, hovered, animate)
+    local state = active and 'active' or (hovered and 'hover' or 'idle')
+    if animate and state == button.chromeState then
+        return
+    end
+    button.chromeState = state
+
+    local chrome = CHROME_STATES[state]
+    local color = state == 'hover' and ITEM_TEXT_HOVER or EXFrames.Theme.text
+    local current, from, to = button.chromeCurrent, button.chromeFrom, button.chromeTo
+    to[1], to[2], to[3], to[4] = chrome[1], chrome[2], chrome[3], chrome[4]
+    to[5], to[6], to[7], to[8] = color[1], color[2], color[3], color[4]
+
+    if not animate then
+        button:SetScript('OnUpdate', nil)
+        for i = 1, 8 do
+            current[i] = to[i]
+        end
+        SetChromeValues(button, current)
+        return
+    end
+
+    for i = 1, 8 do
+        from[i] = current[i]
+    end
+    button.chromeProgress = 0
+    button:SetScript('OnUpdate', OnChromeUpdate)
 end
 
 local function CreateChrome(frame)
@@ -215,13 +280,27 @@ local function CreateChrome(frame)
     bg:SetAllPoints()
     frame.bg = bg
 
-    local glow = frame:CreateTexture(nil, 'ARTWORK')
+    local glow = frame:CreateTexture(nil, 'ARTWORK', nil, -1)
     glow:SetAllPoints()
     frame.glow = glow
 
-    local border = frame:CreateTexture(nil, 'OVERLAY')
+    local glowOn = frame:CreateTexture(nil, 'ARTWORK')
+    glowOn:SetAllPoints()
+    frame.glowOn = glowOn
+
+    local border = frame:CreateTexture(nil, 'OVERLAY', nil, -1)
     border:SetAllPoints()
     frame.border = border
+
+    local borderOn = frame:CreateTexture(nil, 'OVERLAY')
+    borderOn:SetAllPoints()
+    frame.borderOn = borderOn
+
+    local text = EXFrames.Theme.text
+    frame.chromeCurrent = { 1, 0.65, 0, 0, text[1], text[2], text[3], text[4] }
+    frame.chromeFrom = {}
+    frame.chromeTo = {}
+    frame.chromeProgress = 1
 end
 
 local function LayoutItemContents(button)
@@ -363,19 +442,24 @@ local function CreateItem(parent, style)
         if key and RECTS[key] then
             ApplyAtlas(self.statusIcon, key, false)
             self.statusIcon:Show()
+        elseif key and STATUS_TEXTURES[key] then
+            self.statusIcon:SetTexture(STATUS_TEXTURES[key])
+            self.statusIcon:SetTexCoord(0, 1, 0, 1)
+            self.statusIcon:SetVertexColor(1, 1, 1, 1)
+            self.statusIcon:Show()
         else
             self.statusIcon:Hide()
         end
         LayoutItemContents(self)
     end
 
-    button.RefreshChrome = function(self)
-        ApplyItemVisual(self, self.isActive, self:IsMouseOver())
+    button.RefreshChrome = function(self, animate)
+        ApplyItemVisual(self, self.isActive, self:IsMouseOver(), animate)
     end
 
     button.SetActive = function(self, active)
         self.isActive = active and true or false
-        self:RefreshChrome()
+        self:RefreshChrome(self:IsMouseOver())
     end
 
     button.SetText = function(self, value)
@@ -444,11 +528,11 @@ local function CreateItem(parent, style)
     end
 
     previewButton:SetScript('OnEnter', function()
-        button:RefreshChrome()
+        button:RefreshChrome(true)
     end)
 
     previewButton:SetScript('OnLeave', function()
-        button:RefreshChrome()
+        button:RefreshChrome(true)
     end)
 
     previewButton:SetScript('OnClick', function()
@@ -462,11 +546,11 @@ local function CreateItem(parent, style)
     ForwardMouseWheel(previewButton)
 
     button:SetScript('OnEnter', function(self)
-        self:RefreshChrome()
+        self:RefreshChrome(true)
     end)
 
     button:SetScript('OnLeave', function(self)
-        self:RefreshChrome()
+        self:RefreshChrome(true)
     end)
 
     button:SetScript('OnMouseDown', function(self, mouseButton)
@@ -499,10 +583,12 @@ local function CreateItem(parent, style)
             return
         end
         LayoutItemContents(self)
+        ApplyItemAtlases(self)
         self:RefreshChrome()
     end)
 
     ForwardMouseWheel(button)
+    ApplyItemAtlases(button)
     button:SetActive(false)
     LayoutItemContents(button)
 
@@ -606,6 +692,11 @@ local function CreateGroupHeader(parent, style)
         if key and RECTS[key] then
             ApplyAtlas(self.statusIcon, key, false)
             self.statusIcon:Show()
+        elseif key and STATUS_TEXTURES[key] then
+            self.statusIcon:SetTexture(STATUS_TEXTURES[key])
+            self.statusIcon:SetTexCoord(0, 1, 0, 1)
+            self.statusIcon:SetVertexColor(1, 1, 1, 1)
+            self.statusIcon:Show()
         else
             self.statusIcon:Hide()
         end
@@ -664,10 +755,10 @@ local function CreateGroupHeader(parent, style)
     end)
     chevronButton:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     chevronButton:SetScript('OnEnter', function()
-        header:RefreshChrome()
+        header:RefreshChrome(true)
     end)
     chevronButton:SetScript('OnLeave', function()
-        header:RefreshChrome()
+        header:RefreshChrome(true)
     end)
 
     iconButton:SetScript('OnClick', function(_, mouseButton)
@@ -675,10 +766,10 @@ local function CreateGroupHeader(parent, style)
     end)
     iconButton:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     iconButton:SetScript('OnEnter', function()
-        header:RefreshChrome()
+        header:RefreshChrome(true)
     end)
     iconButton:SetScript('OnLeave', function()
-        header:RefreshChrome()
+        header:RefreshChrome(true)
     end)
     iconButton:SetScript('OnMouseDown', function(_, mouseButton)
         if mouseButton ~= 'LeftButton' or not header.owner or not header.owner.reorderEnabled then
@@ -690,16 +781,16 @@ local function CreateGroupHeader(parent, style)
     end)
     ForwardMouseWheel(iconButton)
 
-    header.RefreshChrome = function(self)
+    header.RefreshChrome = function(self, animate)
         local hovered = self:IsMouseOver()
             or (self.iconButton and self.iconButton:IsShown() and self.iconButton:IsMouseOver())
             or (self.chevronButton and self.chevronButton:IsMouseOver())
-        ApplyItemVisual(self, self.isActive, hovered)
+        ApplyItemVisual(self, self.isActive, hovered, animate)
     end
 
     header.SetActive = function(self, active)
         self.isActive = active and true or false
-        self:RefreshChrome()
+        self:RefreshChrome(self:IsMouseOver())
     end
 
     header.SetText = function(self, value)
@@ -727,11 +818,11 @@ local function CreateGroupHeader(parent, style)
     end
 
     header:SetScript('OnEnter', function(self)
-        self:RefreshChrome()
+        self:RefreshChrome(true)
     end)
 
     header:SetScript('OnLeave', function(self)
-        self:RefreshChrome()
+        self:RefreshChrome(true)
     end)
 
     header:SetScript('OnMouseDown', function(self, mouseButton)
@@ -753,10 +844,12 @@ local function CreateGroupHeader(parent, style)
             return
         end
         LayoutGroupContents(self)
+        ApplyItemAtlases(self)
         self:RefreshChrome()
     end)
 
     ForwardMouseWheel(header)
+    ApplyItemAtlases(header)
     header:RefreshChrome()
     LayoutGroupContents(header)
 
