@@ -15,24 +15,40 @@ description.Init = function(self)
     self.pool = CreateFramePool('Frame', UIParent)
 end
 
+local HORIZONTAL_PADDING = 5
+local VERTICAL_PADDING = 4
+local MIN_HEIGHT = 15
+local TEXT_COLOR = { 0.65, 0.63, 0.64, 1 }
+
 local function ConfigureFrame(f)
-    f:SetSize(100, 15)
+    f:SetSize(100, MIN_HEIGHT)
+
+    local descriptionText = f:CreateFontString(nil, 'OVERLAY')
+    descriptionText:SetFont(EXFrames.assets.font.default(), 11, '')
+    descriptionText:SetShadowOffset(1, -1)
+    descriptionText:SetShadowColor(0, 0, 0, 1)
+    descriptionText:SetTextColor(unpack(TEXT_COLOR))
+    descriptionText:SetPoint('TOPLEFT', HORIZONTAL_PADDING, -VERTICAL_PADDING)
+    descriptionText:SetJustifyH('LEFT')
+    descriptionText:SetWordWrap(true)
+    descriptionText:SetSpacing(2)
+    f.descriptionText = descriptionText
+
+    f.UpdateLayout = function(self, width)
+        width = width or self:GetWidth()
+        self:SetWidth(width)
+        self.descriptionText:SetWidth(math.max(1, width - HORIZONTAL_PADDING * 2))
+        local height = self.descriptionText:GetStringHeight() + VERTICAL_PADDING * 2
+        self:SetHeight(math.max(MIN_HEIGHT, height))
+    end
     f.SetFrameWidth = function(self, width)
-        f:SetWidth(width)
+        self:UpdateLayout(width)
     end
     f.SetOptionData = function(self, option)
         self.optionData = option
         self.descriptionText:SetText(option.label)
+        self:UpdateLayout()
     end
-
-    local descriptionText = f:CreateFontString(nil, 'OVERLAY')
-    descriptionText:SetFont(EXFrames.assets.font.default(), 12, 'OUTLINE')
-    descriptionText:SetVertexColor(1, 1, 1, 1)
-    descriptionText:SetPoint('LEFT', 5, 0)
-    descriptionText:SetPoint('RIGHT', -5, 0)
-    descriptionText:SetWidth(0)
-    descriptionText:SetJustifyH('LEFT')
-    f.descriptionText = descriptionText
 
     f.configured = true
 end
