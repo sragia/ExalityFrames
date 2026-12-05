@@ -24,7 +24,8 @@ local function CellSize()
     return ICON_SIZE + ICON_PAD
 end
 
-local function NormalizeIcon(icon)
+-- File ID or full texture path for icon, or nil when it can't be resolved.
+local function ResolveIcon(icon)
     if type(icon) == 'number' and icon > 0 then
         return math.floor(icon)
     end
@@ -33,12 +34,16 @@ local function NormalizeIcon(icon)
         if asNumber and asNumber > 0 then
             return math.floor(asNumber)
         end
-        local path = icon
+        local path = strtrim(icon)
         local lower = path:lower():gsub('/', '\\')
+        if path == '' then
+            return nil
+        end
         if lower:find('inv_misc_questionmark', 1, true) then
             return QUESTION_MARK
         end
-        if not lower:find('\\', 1, true) then
+        local isPath = lower:find('\\', 1, true) ~= nil
+        if not isPath then
             path = 'Interface\\Icons\\' .. path
         end
         if GetFileIDFromPath then
@@ -47,8 +52,16 @@ local function NormalizeIcon(icon)
                 return fileID
             end
         end
+        -- Addon files have no file ID, so full paths are kept as typed.
+        if isPath then
+            return path
+        end
     end
-    return QUESTION_MARK
+    return nil
+end
+
+local function NormalizeIcon(icon)
+    return ResolveIcon(icon) or QUESTION_MARK
 end
 
 local function SelectorAvailable()
@@ -499,8 +512,7 @@ local function ConfigureFrame(f)
     local input = CreateFrame('EditBox', nil, inputArea)
     f.editBox = input
     input:SetAutoFocus(false)
-    input:SetNumeric(true)
-    input:SetMaxLetters(10)
+    input:SetMaxLetters(255)
     input:SetFont(EXFrames.assets.font.default(), 11, 'OUTLINE')
     input:SetTextColor(unpack(EXFrames.Theme.text))
     input:SetPoint('TOPLEFT', inputInset, -inputInset)
@@ -552,13 +564,13 @@ local function ConfigureFrame(f)
     end
 
     local function commitIconText()
-        local id = tonumber(input:GetText())
-        if not id or id <= 0 then
+        local id = ResolveIcon(input:GetText())
+        if not id then
             input:SetText(tostring(f.iconID or QUESTION_MARK))
             f.preview:SetTexture(f.iconID or QUESTION_MARK)
             return
         end
-        id = math.floor(id)
+        input:SetText(tostring(id))
         f.preview:SetTexture(id)
         if id == f.iconID then
             return
@@ -573,9 +585,9 @@ local function ConfigureFrame(f)
         if not userInput then
             return
         end
-        local id = tonumber(editbox:GetText())
-        if id and id > 0 then
-            f.preview:SetTexture(math.floor(id))
+        local id = ResolveIcon(editbox:GetText())
+        if id then
+            f.preview:SetTexture(id)
         end
     end)
 
