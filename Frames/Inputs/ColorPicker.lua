@@ -143,34 +143,95 @@ local function CreatePickerButton(parent, text, width, height, colors)
     return btn
 end
 
-local function CreateChannelInput(parent, labelText, width)
-    local container = CreateFrame("Frame", nil, parent)
-    container:SetSize(width or 88, 20)
-    EXFrames:ApplyInputBorder(container, 1)
+local PAD = 8
+local SV_SIZE = 200
+local BAR_WIDTH = 24
+local BAR_GAP = 6
+local COLUMN_GAP = 8
+local CURRENT_SIZE = 40
+local PREV_SIZE = 28
+local RECENT_SIZE = 12
+local RECENT_GAP = 3
+local RECENT_COLUMNS = 5
+local SWATCH_GAP = 6
+local COLUMN_WIDTH = CURRENT_SIZE + SWATCH_GAP + PREV_SIZE + SWATCH_GAP +
+    RECENT_COLUMNS * RECENT_SIZE + (RECENT_COLUMNS - 1) * RECENT_GAP
+local ROW_HEIGHT = 16
+local ROW_GAP = 3
+local LABEL_WIDTH = 12
+local BUTTON_HEIGHT = 20
+local ICON_SIZE = 18
+local CHECKER_TILE = 8
 
-    local bg = container:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetTexture(EXFrames.assets.textures.ui.inputBg)
-    bg:SetTextureSliceMargins(6, 6, 6, 6)
-    bg:SetTextureSliceMode(Enum.UITextureSliceMode.Tiled)
-    bg:SetVertexColor(unpack(EXFrames.Theme.backgroundDeep))
+local function CreateChannelInput(parent, labelText)
+    local container = CreateFrame("Frame", nil, parent)
+    container:SetSize(COLUMN_WIDTH, ROW_HEIGHT)
 
     local label = container:CreateFontString(nil, "OVERLAY")
     label:SetFont(EXFrames.assets.font.default(), 10, "OUTLINE")
-    label:SetPoint("LEFT", 4, 0)
+    label:SetPoint("LEFT")
+    label:SetWidth(LABEL_WIDTH)
+    label:SetJustifyH("LEFT")
+    label:SetTextColor(unpack(EXFrames.Theme.textMuted))
     label:SetText(labelText)
 
-    local input = CreateFrame("EditBox", nil, container)
+    local box = CreateFrame("Frame", nil, container)
+    box:SetPoint("TOPLEFT", LABEL_WIDTH, 0)
+    box:SetPoint("BOTTOMRIGHT")
+
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetTexture(EXFrames.assets.textures.generic.bg3)
+    bg:SetTextureSliceMargins(3, 3, 3, 3)
+    bg:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+    bg:SetVertexColor(unpack(EXFrames.Theme.backgroundLight))
+
+    local input = CreateFrame("EditBox", nil, box)
     input:SetAutoFocus(false)
-    input:SetPoint("TOPLEFT", 20, -2)
-    input:SetPoint("BOTTOMRIGHT", -2, 2)
+    input:SetAllPoints()
     input:SetFont(EXFrames.assets.font.default(), 10, "OUTLINE")
-    input:SetJustifyH("RIGHT")
-    input:SetTextInsets(2, 4, 0, 0)
+    input:SetTextInsets(5, 5, 0, 0)
 
     container.label = label
     container.input = input
     return container
+end
+
+local function AddCheckerBackground(parent, width, height)
+    -- Inset so it can't bleed through the color's anti-aliased edge
+    local checker = parent:CreateTexture(nil, "BACKGROUND")
+    checker:SetPoint("TOPLEFT", 1, -1)
+    checker:SetPoint("BOTTOMRIGHT", -1, 1)
+    checker:SetTexture(EXFrames.assets.textures.input.colorPicker.alphaChecker, "REPEAT", "REPEAT")
+    checker:SetHorizTile(true)
+    checker:SetVertTile(true)
+    checker:SetTexCoord(0, (width - 2) / CHECKER_TILE, 0, (height - 2) / CHECKER_TILE)
+    return checker
+end
+
+local function CreateSwatch(parent, frameType, size, small)
+    local swatch = CreateFrame(frameType, nil, parent)
+    swatch:SetSize(size, size)
+    local checker = AddCheckerBackground(swatch, size, size)
+    local tex = swatch:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
+    tex:SetTexture(EXFrames.assets.textures.solidWhite)
+    if small then
+        EXFrames:AddSmallRoundedMask(swatch, checker, tex)
+    else
+        EXFrames:AddRoundedMask(swatch, checker, tex)
+    end
+    swatch.tex = tex
+    return swatch
+end
+
+local function CreateIconButton(parent, texture)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(ICON_SIZE, ICON_SIZE)
+    local icon = btn:CreateTexture(nil, "OVERLAY")
+    icon:SetAllPoints()
+    icon:SetTexture(texture)
+    return btn
 end
 
 local function ConfigureFrame(f)
@@ -181,8 +242,8 @@ local function ConfigureFrame(f)
     f.hasOpacity = true
 
     local BOX_SIZE = 20
-    local CHECKER_TILE = 8
     local cb = EXFrames.assets.textures.input.checkbox
+    local pickerAssets = EXFrames.assets.textures.input.colorPicker
 
     local colorBoxContainer = CreateFrame('Frame', nil, f)
     colorBoxContainer:SetSize(BOX_SIZE, BOX_SIZE)
@@ -190,7 +251,7 @@ local function ConfigureFrame(f)
 
     local colorBoxChecker = colorBoxContainer:CreateTexture(nil, 'BACKGROUND')
     colorBoxChecker:SetAllPoints()
-    colorBoxChecker:SetTexture(EXFrames.assets.textures.input.colorPicker.alphaChecker, 'REPEAT', 'REPEAT')
+    colorBoxChecker:SetTexture(pickerAssets.alphaChecker, 'REPEAT', 'REPEAT')
     colorBoxChecker:SetHorizTile(true)
     colorBoxChecker:SetVertTile(true)
     colorBoxChecker:SetTexCoord(0, BOX_SIZE / CHECKER_TILE, 0, BOX_SIZE / CHECKER_TILE)
@@ -228,24 +289,21 @@ local function ConfigureFrame(f)
     f.overlay = overlay
 
     local picker = CreateFrame("Frame", nil, overlay)
-    picker:SetSize(332, 264)
+    picker:SetSize(
+        PAD + SV_SIZE + 2 * (BAR_GAP + BAR_WIDTH) + COLUMN_GAP + COLUMN_WIDTH + PAD,
+        PAD + SV_SIZE + PAD
+    )
     picker:SetPoint("TOPLEFT", colorBoxContainer, "BOTTOMRIGHT", 4, -4)
     picker:SetFrameStrata("TOOLTIP")
     picker:SetFrameLevel(overlay:GetFrameLevel() + 20)
     picker:Hide()
     f.picker = picker
-    EXFrames:ApplyInputBorder(picker, 1)
-
-    local pickerBg = picker:CreateTexture(nil, "BACKGROUND")
-    pickerBg:SetAllPoints()
-    pickerBg:SetTexture(EXFrames.assets.textures.solidWhiteTexture)
-    pickerBg:SetTextureSliceMargins(12, 12, 12, 12)
-    pickerBg:SetTextureSliceMode(Enum.UITextureSliceMode.Tiled)
-    pickerBg:SetVertexColor(unpack(EXFrames.Theme.backgroundDeep))
+    EXFrames:ApplyPopupChrome(picker)
+    picker.PopupBg:SetAlpha(0.9)
 
     local svFrame = CreateFrame("Frame", nil, picker)
-    svFrame:SetSize(170, 170)
-    svFrame:SetPoint("TOPLEFT", 10, -10)
+    svFrame:SetSize(SV_SIZE, SV_SIZE)
+    svFrame:SetPoint("TOPLEFT", PAD, -PAD)
     svFrame:EnableMouse(true)
     f.svFrame = svFrame
     EXFrames:ApplyInputBorder(svFrame, 1)
@@ -276,148 +334,81 @@ local function ConfigureFrame(f)
     )
 
     local svCursor = CreateFrame("Frame", nil, svFrame)
-    svCursor:SetSize(10, 10)
+    svCursor:SetSize(14, 14)
     svCursor:SetFrameLevel(svFrame:GetFrameLevel() + 5)
-    local svCursorOuter = svCursor:CreateTexture(nil, "OVERLAY")
-    svCursorOuter:SetAllPoints()
-    svCursorOuter:SetTexture(EXFrames.assets.textures.solidWhite)
-    svCursorOuter:SetColorTexture(0, 0, 0, 1)
-    local svCursorInner = svCursor:CreateTexture(nil, "OVERLAY")
-    svCursorInner:SetPoint("TOPLEFT", 1, -1)
-    svCursorInner:SetPoint("BOTTOMRIGHT", -1, 1)
-    svCursorInner:SetTexture(EXFrames.assets.textures.solidWhite)
-    svCursorInner:SetColorTexture(1, 1, 1, 1)
+    local svCursorTex = svCursor:CreateTexture(nil, "OVERLAY")
+    svCursorTex:SetAllPoints()
+    svCursorTex:SetTexture(pickerAssets.marker)
     f.svCursor = svCursor
 
     local hueFrame = CreateFrame("Frame", nil, picker)
-    hueFrame:SetSize(16, 170)
-    hueFrame:SetPoint("TOPLEFT", svFrame, "TOPRIGHT", 8, 0)
+    hueFrame:SetSize(BAR_WIDTH, SV_SIZE)
+    hueFrame:SetPoint("TOPLEFT", svFrame, "TOPRIGHT", BAR_GAP, 0)
     hueFrame:EnableMouse(true)
     f.hueFrame = hueFrame
-    EXFrames:ApplyInputBorder(hueFrame, 1)
     local hueTexture = hueFrame:CreateTexture(nil, "ARTWORK")
     hueTexture:SetAllPoints()
-    hueTexture:SetTexture(EXFrames.assets.textures.input.colorPicker.hueVertical)
+    hueTexture:SetTexture(pickerAssets.hueVertical)
+    EXFrames:AddRoundedMask(hueFrame, hueTexture)
     f.hueTexture = hueTexture
 
     local function AddSliderTick(parent)
         local thumb = CreateFrame("Frame", nil, parent)
-        thumb:SetSize(20, 4)
+        thumb:SetSize(BAR_WIDTH + 10, 12)
         thumb:SetFrameLevel(parent:GetFrameLevel() + 5)
-
-        local shadow = thumb:CreateTexture(nil, "ARTWORK")
-        shadow:SetPoint("TOPLEFT", 1, -1)
-        shadow:SetPoint("BOTTOMRIGHT", 1, -1)
-        shadow:SetColorTexture(0, 0, 0, 0.75)
-
         local tex = thumb:CreateTexture(nil, "OVERLAY")
         tex:SetAllPoints()
-        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetTexture(pickerAssets.lineSelector)
         return thumb
     end
 
-    local hueThumb = AddSliderTick(hueFrame)
-    f.hueThumb = hueThumb
+    f.hueThumb = AddSliderTick(hueFrame)
 
     local alphaFrame = CreateFrame("Frame", nil, picker)
-    alphaFrame:SetSize(16, 170)
-    alphaFrame:SetPoint("TOPLEFT", hueFrame, "TOPRIGHT", 8, 0)
+    alphaFrame:SetSize(BAR_WIDTH, SV_SIZE)
+    alphaFrame:SetPoint("TOPLEFT", hueFrame, "TOPRIGHT", BAR_GAP, 0)
     alphaFrame:EnableMouse(true)
     f.alphaFrame = alphaFrame
-    EXFrames:ApplyInputBorder(alphaFrame, 1)
 
-    local alphaChecker = alphaFrame:CreateTexture(nil, "BACKGROUND")
-    alphaChecker:SetAllPoints()
-    alphaChecker:SetTexture(EXFrames.assets.textures.input.colorPicker.alphaChecker, "REPEAT", "REPEAT")
-    alphaChecker:SetHorizTile(true)
-    alphaChecker:SetVertTile(true)
-    local checkerTileWidth, checkerTileHeight = 8, 8
-    local function UpdateAlphaCheckerTiling()
-        local width = alphaFrame:GetWidth()
-        local height = alphaFrame:GetHeight()
-        if width <= 0 or height <= 0 then
-            return
-        end
-        alphaChecker:SetTexCoord(0, width / checkerTileWidth, 0, height / checkerTileHeight)
-    end
-    alphaFrame:HookScript("OnSizeChanged", UpdateAlphaCheckerTiling)
-    alphaFrame:HookScript("OnShow", UpdateAlphaCheckerTiling)
-    UpdateAlphaCheckerTiling()
-
+    local alphaChecker = AddCheckerBackground(alphaFrame, BAR_WIDTH, SV_SIZE)
     local alphaGradient = alphaFrame:CreateTexture(nil, "ARTWORK")
     alphaGradient:SetAllPoints()
     alphaGradient:SetTexture(EXFrames.assets.textures.solidWhite)
+    EXFrames:AddRoundedMask(alphaFrame, alphaChecker, alphaGradient)
     f.alphaGradient = alphaGradient
 
-    local alphaThumb = AddSliderTick(alphaFrame)
-    f.alphaThumb = alphaThumb
+    f.alphaThumb = AddSliderTick(alphaFrame)
 
-    local hexArea = CreateFrame("Frame", nil, picker)
-    hexArea:SetSize(88, 24)
-    hexArea:SetPoint("TOPLEFT", alphaFrame, "TOPRIGHT", 8, -10)
-    EXFrames:ApplyInputBorder(hexArea, 1)
-    local hexBg = hexArea:CreateTexture(nil, "BACKGROUND")
-    hexBg:SetAllPoints()
-    hexBg:SetTexture(EXFrames.assets.textures.ui.inputBg)
-    hexBg:SetTextureSliceMargins(6, 6, 6, 6)
-    hexBg:SetTextureSliceMode(Enum.UITextureSliceMode.Tiled)
-    hexBg:SetVertexColor(unpack(EXFrames.Theme.backgroundDeep))
+    local column = CreateFrame("Frame", nil, picker)
+    column:SetPoint("TOPLEFT", PAD + SV_SIZE + 2 * (BAR_GAP + BAR_WIDTH) + COLUMN_GAP, -PAD)
+    column:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 
-    local hexInput = CreateFrame("EditBox", nil, hexArea)
-    hexInput:SetAutoFocus(false)
-    hexInput:SetPoint("TOPLEFT", 2, -2)
-    hexInput:SetPoint("BOTTOMRIGHT", -2, 2)
-    hexInput:SetFont(EXFrames.assets.font.default(), 11, "OUTLINE")
-    hexInput:SetTextInsets(4, 4, 0, 0)
-    f.hexInput = hexInput
+    local currentSwatch = CreateSwatch(column, "Frame", CURRENT_SIZE)
+    currentSwatch:SetPoint("TOPLEFT")
+    currentSwatch:EnableMouse(true)
+    f.currentSwatchTex = currentSwatch.tex
 
-    local previewLabel = picker:CreateFontString(nil, "OVERLAY")
-    previewLabel:SetFont(EXFrames.assets.font.default(), 10, "OUTLINE")
-    previewLabel:SetPoint("TOPLEFT", svFrame, "BOTTOMLEFT", 0, -8)
-    previewLabel:SetText("Prev / Current")
+    local swatchIcons = CreateFrame("Frame", nil, currentSwatch)
+    swatchIcons:SetAllPoints()
+    swatchIcons:SetAlpha(0)
+    local iconsFade = swatchIcons:CreateAnimationGroup()
+    iconsFade:SetToFinalAlpha(true)
+    local iconsFadeAlpha = iconsFade:CreateAnimation("Alpha")
+    iconsFadeAlpha:SetFromAlpha(0)
+    iconsFadeAlpha:SetToAlpha(1)
+    iconsFadeAlpha:SetDuration(0.15)
 
-    local checkerTile = 8
-    local function AddCheckerBackground(parent, width, height)
-        local checker = parent:CreateTexture(nil, "BACKGROUND")
-        checker:SetAllPoints()
-        checker:SetTexture(EXFrames.assets.textures.input.colorPicker.alphaChecker, "REPEAT", "REPEAT")
-        checker:SetHorizTile(true)
-        checker:SetVertTile(true)
-        checker:SetTexCoord(0, width / checkerTile, 0, height / checkerTile)
-        return checker
-    end
-
-    local prevSwatch = CreateFrame("Button", nil, picker)
-    prevSwatch:SetSize(30, 18)
-    prevSwatch:SetPoint("TOPLEFT", previewLabel, "BOTTOMLEFT", 0, -4)
-    EXFrames:ApplyInputBorder(prevSwatch, 1)
-    AddCheckerBackground(prevSwatch, 30, 18)
-    local prevSwatchTex = prevSwatch:CreateTexture(nil, "ARTWORK")
-    prevSwatchTex:SetAllPoints()
-    prevSwatchTex:SetTexture(EXFrames.assets.textures.solidWhite)
-    f.prevSwatchTex = prevSwatchTex
-    f.prevSwatch = prevSwatch
-
-    local currentSwatch = CreateFrame("Frame", nil, picker)
-    currentSwatch:SetSize(30, 18)
-    currentSwatch:SetPoint("LEFT", prevSwatch, "RIGHT", 6, 0)
-    EXFrames:ApplyInputBorder(currentSwatch, 1)
-    AddCheckerBackground(currentSwatch, 30, 18)
-    local currentSwatchTex = currentSwatch:CreateTexture(nil, "ARTWORK")
-    currentSwatchTex:SetAllPoints()
-    currentSwatchTex:SetTexture(EXFrames.assets.textures.solidWhite)
-    f.currentSwatchTex = currentSwatchTex
-
-    local copyBtn = CreatePickerButton(picker, "Copy", 56, 22)
-    copyBtn:SetPoint("TOPLEFT", prevSwatch, "BOTTOMLEFT", 0, -6)
-    copyBtn:SetOnClick(function()
+    local copyBtn = CreateIconButton(swatchIcons, pickerAssets.copy)
+    copyBtn:SetPoint("BOTTOMLEFT", 2, 2)
+    copyBtn:SetScript("OnClick", function()
         colorClipboard = ColorToHex(f:GetWorkingColor(), f.hasOpacity)
     end)
     f.copyBtn = copyBtn
 
-    local pasteBtn = CreatePickerButton(picker, "Paste", 56, 22)
-    pasteBtn:SetPoint("LEFT", copyBtn, "RIGHT", 6, 0)
-    pasteBtn:SetOnClick(function()
+    local pasteBtn = CreateIconButton(swatchIcons, pickerAssets.paste)
+    pasteBtn:SetSize(ICON_SIZE * 28 / 30, ICON_SIZE)
+    pasteBtn:SetPoint("TOPRIGHT", -2, -2)
+    pasteBtn:SetScript("OnClick", function()
         local parsed = ParseHex(colorClipboard)
         if not parsed then
             return
@@ -429,43 +420,77 @@ local function ConfigureFrame(f)
     end)
     f.pasteBtn = pasteBtn
 
-    local recentLabel = picker:CreateFontString(nil, "OVERLAY")
-    recentLabel:SetFont(EXFrames.assets.font.default(), 10, "OUTLINE")
-    recentLabel:SetPoint("BOTTOMLEFT", currentSwatch, "TOPRIGHT", 16, 4)
-    recentLabel:SetText("Recent")
+    local function SetIconsShown(shown)
+        if swatchIcons.shown == shown then
+            return
+        end
+        swatchIcons.shown = shown
+        iconsFade:Stop()
+        if shown then
+            iconsFade:Play()
+        else
+            swatchIcons:SetAlpha(0)
+        end
+    end
+    local function UpdateIconsHover()
+        SetIconsShown(currentSwatch:IsMouseOver())
+    end
+    currentSwatch:SetScript("OnEnter", UpdateIconsHover)
+    currentSwatch:SetScript("OnLeave", UpdateIconsHover)
+    copyBtn.tooltipText = "Copy color"
+    pasteBtn.tooltipText = "Paste color"
+    for _, btn in ipairs({ copyBtn, pasteBtn }) do
+        btn:SetScript("OnEnter", function(self)
+            UpdateIconsHover()
+            self.tooltip = self.tooltip or EXFrames:GetFrame('tooltip'):Get({ text = self.tooltipText }, self)
+            self.tooltip:ShowTooltip()
+        end)
+        btn:SetScript("OnLeave", function(self)
+            UpdateIconsHover()
+            if self.tooltip then
+                self.tooltip:HideTooltip()
+            end
+        end)
+    end
+    currentSwatch:SetScript("OnHide", function()
+        SetIconsShown(false)
+        for _, btn in ipairs({ copyBtn, pasteBtn }) do
+            if btn.tooltip then
+                btn.tooltip:Hide()
+            end
+        end
+    end)
+
+    local prevSwatch = CreateSwatch(column, "Button", PREV_SIZE)
+    prevSwatch:SetPoint("TOPLEFT", currentSwatch, "TOPRIGHT", SWATCH_GAP, 0)
+    f.prevSwatchTex = prevSwatch.tex
+    f.prevSwatch = prevSwatch
 
     local recentButtons = {}
     for i = 1, MAX_RECENT_COLORS do
-        local swatch = CreateFrame("Button", nil, picker)
-        swatch:SetSize(14, 14)
-        if i == 1 then
-            swatch:SetPoint("LEFT", currentSwatch, "RIGHT", 16, 0)
-        else
-            swatch:SetPoint("LEFT", recentButtons[i - 1], "RIGHT", 4, 0)
-        end
-        EXFrames:ApplyInputBorder(swatch, 1)
-        AddCheckerBackground(swatch, 14, 14)
-        local tex = swatch:CreateTexture(nil, "ARTWORK")
-        tex:SetAllPoints()
-        tex:SetTexture(EXFrames.assets.textures.solidWhite)
-        swatch.tex = tex
+        local swatch = CreateSwatch(column, "Button", RECENT_SIZE, true)
+        local col = (i - 1) % RECENT_COLUMNS
+        local row = math.floor((i - 1) / RECENT_COLUMNS)
+        swatch:SetPoint("TOPLEFT", prevSwatch, "TOPRIGHT",
+            SWATCH_GAP + col * (RECENT_SIZE + RECENT_GAP), -row * (RECENT_SIZE + RECENT_GAP))
         swatch:Hide()
         recentButtons[i] = swatch
     end
     f.recentButtons = recentButtons
 
-    local rgbaContainer = CreateFrame("Frame", nil, picker)
-    rgbaContainer:SetSize(88, 90)
-    rgbaContainer:SetPoint("TOPLEFT", hexArea, "BOTTOMLEFT", 0, -14)
+    local hexRow = CreateChannelInput(column, "#")
+    hexRow:SetPoint("TOPLEFT", currentSwatch, "BOTTOMLEFT", 0, -COLUMN_GAP)
+    local hexInput = hexRow.input
+    f.hexInput = hexInput
 
-    local rInput = CreateChannelInput(rgbaContainer, "R", 88)
-    rInput:SetPoint("TOPLEFT")
-    local gInput = CreateChannelInput(rgbaContainer, "G", 88)
-    gInput:SetPoint("TOPLEFT", rInput, "BOTTOMLEFT", 0, -4)
-    local bInput = CreateChannelInput(rgbaContainer, "B", 88)
-    bInput:SetPoint("TOPLEFT", gInput, "BOTTOMLEFT", 0, -4)
-    local aInput = CreateChannelInput(rgbaContainer, "A", 88)
-    aInput:SetPoint("TOPLEFT", bInput, "BOTTOMLEFT", 0, -4)
+    local rInput = CreateChannelInput(column, "R")
+    rInput:SetPoint("TOPLEFT", hexRow, "BOTTOMLEFT", 0, -ROW_GAP)
+    local gInput = CreateChannelInput(column, "G")
+    gInput:SetPoint("TOPLEFT", rInput, "BOTTOMLEFT", 0, -ROW_GAP)
+    local bInput = CreateChannelInput(column, "B")
+    bInput:SetPoint("TOPLEFT", gInput, "BOTTOMLEFT", 0, -ROW_GAP)
+    local aInput = CreateChannelInput(column, "A")
+    aInput:SetPoint("TOPLEFT", bInput, "BOTTOMLEFT", 0, -ROW_GAP)
 
     local channelInputs = {
         r = rInput.input,
@@ -474,28 +499,31 @@ local function ConfigureFrame(f)
         a = aInput.input,
     }
     f.channelInputs = channelInputs
+    f.alphaRow = aInput
 
-    local closeBtn = CreateFrame("Button", nil, picker)
-    closeBtn:SetSize(16, 16)
-    closeBtn:SetPoint("TOPRIGHT", -3, -3)
-    local closeIcon = closeBtn:CreateTexture(nil, "OVERLAY")
-    closeIcon:SetAllPoints()
-    closeIcon:SetTexture(EXFrames.assets.textures.icon.close)
-    closeBtn:SetScript("OnClick", function()
-        f:ClosePicker()
-    end)
-
-    local confirmBtn = CreatePickerButton(picker, "Accept", 88, 22, {
+    local confirmBtn = CreatePickerButton(column, "Accept", COLUMN_WIDTH, BUTTON_HEIGHT, {
         color = EXFrames.Theme.successDark,
         borderColor = EXFrames.Theme.success,
         hoverBg = EXFrames.Theme.success,
         hoverBorderColor = EXFrames.Theme.success,
     })
-    confirmBtn:SetPoint("TOPLEFT", aInput, "BOTTOMLEFT", 0, -8)
+    confirmBtn:SetPoint("BOTTOMLEFT")
     confirmBtn:SetOnClick(function()
         f:ConfirmSelection()
     end)
     f.confirmBtn = confirmBtn
+
+    local cancelBtn = CreatePickerButton(column, "Cancel", COLUMN_WIDTH, BUTTON_HEIGHT, {
+        color = EXFrames.Theme.dangerDark,
+        borderColor = EXFrames.Theme.danger,
+        hoverBg = EXFrames.Theme.danger,
+        hoverBorderColor = EXFrames.Theme.danger,
+    })
+    cancelBtn:SetPoint("BOTTOMLEFT", confirmBtn, "TOPLEFT", 0, 4)
+    cancelBtn:SetOnClick(function()
+        f:ClosePicker()
+    end)
+    f.cancelBtn = cancelBtn
 
     f.SetLabel = function(self, text)
         self.label:SetText(text)
@@ -604,8 +632,7 @@ local function ConfigureFrame(f)
         end
         self.hexUpdating = true
         local activeColor = self:GetWorkingColor()
-        local hex = self.hasOpacity and ColorToHex(activeColor, true) or ColorToHex(activeColor, false)
-        self.hexInput:SetText(hex)
+        self.hexInput:SetText(ColorToHex(activeColor, self.hasOpacity):sub(2))
         self.hexUpdating = false
     end
 
@@ -619,7 +646,7 @@ local function ConfigureFrame(f)
         self.channelInputs.g:SetText(string.format("%d", math.floor((c.g or 0) * 255 + 0.5)))
         self.channelInputs.b:SetText(string.format("%d", math.floor((c.b or 0) * 255 + 0.5)))
         self.channelInputs.a:SetText(string.format("%d", math.floor((c.a or 0) * 100 + 0.5)))
-        self.channelInputs.a:GetParent():SetShown(self.hasOpacity)
+        self.alphaRow:SetShown(self.hasOpacity)
         self.numericUpdating = false
     end
 

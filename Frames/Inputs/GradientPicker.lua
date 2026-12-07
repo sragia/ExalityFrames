@@ -75,6 +75,26 @@ local function CreateSectionLabel(parent, text)
     return label
 end
 
+local ICON_SIZE = 18
+local ICON_GAP = 14
+
+local function CreateIconButton(parent, texture)
+    local btn = CreateFrame('Button', nil, parent)
+    btn:SetSize(ICON_SIZE, ICON_SIZE)
+    local icon = btn:CreateTexture(nil, 'ARTWORK')
+    icon:SetAllPoints()
+    icon:SetTexture(texture)
+    icon:SetVertexColor(unpack(EXFrames.Theme.text))
+    btn.icon = icon
+    btn:SetScript('OnEnter', function(self)
+        if self:IsEnabled() then
+            self.icon:SetVertexColor(unpack(EXFrames.Theme.accentLight))
+        end
+    end)
+    btn:SetScript('OnLeave', function(self) self.icon:SetVertexColor(unpack(EXFrames.Theme.text)) end)
+    return btn
+end
+
 local function CreateButton(parent, text, width)
     local btn = EXFrames:GetFrame('simple-button'):Create(parent)
     btn:SetOptionData({ label = text })
@@ -82,56 +102,48 @@ local function CreateButton(parent, text, width)
     return btn
 end
 
-local function ConfigureFrame(f)
-    f:SetHeight(20)
-    f.value = CopyValue()
+-- One popup shared by every gradient input, built the first time one is opened
+local popup
 
-    local swatch = CreateFrame('Frame', nil, f)
-    swatch:SetSize(60, 20)
-    swatch:SetPoint('LEFT')
-    EXFrames:ApplyInputBorder(swatch, 1)
-    f.swatchBase, f.swatchOverlay = CreateGradientSwatch(swatch, EXFrames.assets.textures.solidWhite)
+local function GetBarColor(field)
+    local option = field.optionData
+    local color = option and option.barColor
+    if type(color) == 'function' then
+        color = color()
+    end
+    return CopyColor(color) or DEFAULT_BAR_COLOR
+end
 
-    local label = f:CreateFontString(nil, 'OVERLAY')
-    label:SetFont(EXFrames.assets.font.default(), 11, 'OUTLINE')
-    label:SetPoint('LEFT', swatch, 'RIGHT', 5, 0)
-    f.label = label
-
+local function CreatePopup()
     local overlay = CreateFrame('Button', nil, UIParent)
     overlay:SetAllPoints(UIParent)
     overlay:SetFrameStrata('TOOLTIP')
     overlay:EnableMouse(true)
     overlay:Hide()
-    f.overlay = overlay
 
-    local popup = CreateFrame('Frame', nil, overlay)
-    popup:SetWidth(POPUP_WIDTH)
-    popup:SetClampedToScreen(true)
-    popup:SetFrameStrata('TOOLTIP')
-    popup:SetFrameLevel(overlay:GetFrameLevel() + 20)
-    popup:EnableMouse(true)
-    popup:SetScript('OnMouseDown', function() end)
-    EXFrames:ApplyInputBorder(popup, 1)
-    f.popup = popup
+    local p = CreateFrame('Frame', nil, overlay)
+    p.overlay = overlay
+    p:SetWidth(POPUP_WIDTH)
+    p:SetClampedToScreen(true)
+    p:SetFrameStrata('TOOLTIP')
+    p:SetFrameLevel(overlay:GetFrameLevel() + 20)
+    p:EnableMouse(true)
+    p:SetScript('OnMouseDown', function() end)
 
-    local popupBg = popup:CreateTexture(nil, 'BACKGROUND')
-    popupBg:SetAllPoints()
-    popupBg:SetTexture(EXFrames.assets.textures.solidWhite)
-    popupBg:SetVertexColor(unpack(EXFrames.Theme.backgroundDeep))
+    EXFrames:ApplyPopupChrome(p)
 
-    local bar = CreateFrame('Button', nil, popup)
+    local bar = CreateFrame('Button', nil, p)
     bar:SetPoint('TOPLEFT', PAD, -PAD)
     bar:SetPoint('TOPRIGHT', -PAD, -PAD)
     bar:SetHeight(BAR_HEIGHT)
-    EXFrames:ApplyInputBorder(bar, 1)
-    f.bar = bar
-    f.barBase, f.barOverlay = CreateGradientSwatch(bar, EXFrames.assets.textures.solidWhite)
+    p.barBase, p.barOverlay = CreateGradientSwatch(bar, EXFrames.assets.textures.solidWhite)
+    EXFrames:AddRoundedMask(bar, p.barBase, p.barOverlay)
 
     local function CreateHandle(isEnd)
         local handle = EXFrames:GetFrame('color-picker'):Create()
-        handle:SetParent(popup)
+        handle:SetParent(p)
         handle:SetFrameWidth(20)
-        RaiseFrameTree(handle.overlay, popup:GetFrameLevel() + 30 - handle.overlay:GetFrameLevel())
+        RaiseFrameTree(handle.overlay, p:GetFrameLevel() + 30 - handle.overlay:GetFrameLevel())
         local open = handle.OpenPicker
         handle.OpenPicker = function(self)
             open(self)
@@ -143,97 +155,80 @@ local function ConfigureFrame(f)
         return handle
     end
 
-    local startHandle = CreateHandle(false)
-    startHandle:SetPoint('TOPLEFT', bar, 'BOTTOMLEFT', 0, -6)
-    f.startHandle = startHandle
-
-    local endHandle = CreateHandle(true)
-    endHandle:SetPoint('TOPRIGHT', bar, 'BOTTOMRIGHT', 0, -6)
-    f.endHandle = endHandle
-
-    local barColorBtn = CreateButton(popup, 'Use Bar Color', 96)
-    barColorBtn:SetPoint('TOP', bar, 'BOTTOM', 0, -6)
-    barColorBtn:SetOnClick(function()
-        f.value.from = nil
-        f:Commit()
-    end)
-    f.barColorBtn = barColorBtn
+    p.startHandle = CreateHandle(false)
+    p.startHandle:SetPoint('TOPLEFT', bar, 'BOTTOMLEFT', 0, -6)
+    p.endHandle = CreateHandle(true)
+    p.endHandle:SetPoint('TOPRIGHT', bar, 'BOTTOMRIGHT', 0, -6)
 
     bar:SetScript('OnClick', function(self)
         local x = GetCursorPosition() / self:GetEffectiveScale()
-        local handle = x < self:GetLeft() + self:GetWidth() / 2 and startHandle or endHandle
+        local handle = x < self:GetLeft() + self:GetWidth() / 2 and p.startHandle or p.endHandle
         handle:TogglePicker()
     end)
 
-    local shadeLabel = CreateSectionLabel(popup, 'Shade')
-    shadeLabel:SetPoint('TOPLEFT', startHandle, 'BOTTOMLEFT', 0, -12)
-
-    local shadeWidth = (POPUP_WIDTH - PAD * 2 - PRESET_GAP * 2) / 3
-    local darkenBtn = CreateButton(popup, 'Darken', shadeWidth)
-    darkenBtn:SetPoint('TOPLEFT', shadeLabel, 'BOTTOMLEFT', 0, -4)
-    darkenBtn:SetOnClick(function()
-        local from = f.value.from
-        f.value.to = from and Mix(from, { r = 0, g = 0, b = 0 }, 0.6) or { r = 0, g = 0, b = 0, a = 0.6 }
-        f:Commit()
+    p.barColorBtn = CreateButton(p, 'Use Bar Color', 80)
+    p.barColorBtn:SetPoint('LEFT', p.startHandle, 'RIGHT', 6, 0)
+    p.barColorBtn:SetOnClick(function()
+        p.owner.value.from = nil
+        p:Commit()
     end)
 
-    local lightenBtn = CreateButton(popup, 'Lighten', shadeWidth)
-    lightenBtn:SetPoint('LEFT', darkenBtn, 'RIGHT', PRESET_GAP, 0)
-    lightenBtn:SetOnClick(function()
-        local from = f.value.from
-        f.value.to = from and Mix(from, { r = 1, g = 1, b = 1 }, 0.5) or { r = 1, g = 1, b = 1, a = 0.5 }
-        f:Commit()
-    end)
-
-    local swapBtn = CreateButton(popup, 'Swap', shadeWidth)
-    swapBtn:SetPoint('LEFT', lightenBtn, 'RIGHT', PRESET_GAP, 0)
-    swapBtn:SetOnClick(function()
-        local value = f.value
+    local icons = EXFrames.assets.textures.input.gradient
+    p.swapBtn = CreateIconButton(p, icons.swap)
+    p.swapBtn:SetPoint('TOP', bar, 'BOTTOM', 0, -7)
+    p.swapBtn:SetScript('OnClick', function()
+        local value = p.owner.value
         if value.from then
             value.from, value.to = value.to, value.from
-            f:Commit()
+            p:Commit()
         end
     end)
-    f.swapBtn = swapBtn
 
-    local presetLabel = CreateSectionLabel(popup, 'Presets')
-    presetLabel:SetPoint('TOPLEFT', darkenBtn, 'BOTTOMLEFT', 0, -12)
-    f.presetLabel = presetLabel
-    f.presetButtons = {}
+    local lightenBtn = CreateIconButton(p, icons.lighten)
+    lightenBtn:SetPoint('RIGHT', p.swapBtn, 'LEFT', -ICON_GAP, 0)
+    lightenBtn:SetScript('OnClick', function()
+        local value = p.owner.value
+        value.to = value.from and Mix(value.from, { r = 1, g = 1, b = 1 }, 0.5) or { r = 1, g = 1, b = 1, a = 0.5 }
+        p:Commit()
+    end)
 
-    f.GetBarColor = function(self)
-        local option = self.optionData
-        local color = option and option.barColor
-        if type(color) == 'function' then
-            color = color()
-        end
-        return CopyColor(color) or DEFAULT_BAR_COLOR
-    end
+    local darkenBtn = CreateIconButton(p, icons.darken)
+    darkenBtn:SetPoint('LEFT', p.swapBtn, 'RIGHT', ICON_GAP, 0)
+    darkenBtn:SetScript('OnClick', function()
+        local value = p.owner.value
+        value.to = value.from and Mix(value.from, { r = 0, g = 0, b = 0 }, 0.6) or { r = 0, g = 0, b = 0, a = 0.6 }
+        p:Commit()
+    end)
 
-    f.GetPresetButton = function(self, index)
+    p.presetLabel = CreateSectionLabel(p, 'Presets')
+    p.presetLabel:SetPoint('TOPLEFT', p.startHandle, 'BOTTOMLEFT', 0, -12)
+    p.presetButtons = {}
+
+    p.GetPresetButton = function(self, index)
         local btn = self.presetButtons[index]
         if btn then
             return btn
         end
-        btn = CreateFrame('Button', nil, popup)
+        btn = CreateFrame('Button', nil, self)
         btn:SetHeight(PRESET_HEIGHT)
-        EXFrames:ApplyInputBorder(btn, 1)
         btn.base, btn.overlay = CreateGradientSwatch(btn, EXFrames.assets.textures.solidWhite)
+        EXFrames:AddRoundedMask(btn, btn.base, btn.overlay)
         local text = btn:CreateFontString(nil, 'OVERLAY')
         text:SetFont(EXFrames.assets.font.default(), 10, 'OUTLINE')
         text:SetPoint('CENTER')
         btn.text = text
         btn:SetScript('OnClick', function(b)
-            self.value.from = CopyColor(b.preset.from)
-            self.value.to = CopyColor(b.preset.to)
+            local value = self.owner.value
+            value.from = CopyColor(b.preset.from)
+            value.to = CopyColor(b.preset.to)
             self:Commit()
         end)
         self.presetButtons[index] = btn
         return btn
     end
 
-    f.LayoutPresets = function(self)
-        local presets = self.optionData and self.optionData.presets
+    p.LayoutPresets = function(self)
+        local presets = self.owner.optionData and self.owner.optionData.presets
         if type(presets) == 'function' then
             presets = presets()
         end
@@ -246,7 +241,7 @@ local function ConfigureFrame(f)
             btn.preset = preset
             btn:SetWidth(width)
             btn:ClearAllPoints()
-            btn:SetPoint('TOPLEFT', presetLabel, 'BOTTOMLEFT', column * (width + PRESET_GAP),
+            btn:SetPoint('TOPLEFT', self.presetLabel, 'BOTTOMLEFT', column * (width + PRESET_GAP),
                 -4 - row * (PRESET_HEIGHT + PRESET_GAP))
             btn.text:SetText(preset.label)
             PaintGradient(btn.base, btn.overlay, { from = CopyColor(preset.from), to = CopyColor(preset.to) })
@@ -255,61 +250,138 @@ local function ConfigureFrame(f)
         for index = #presets + 1, #self.presetButtons do
             self.presetButtons[index]:Hide()
         end
-        presetLabel:SetShown(#presets > 0)
+        self.presetLabel:SetShown(#presets > 0)
         local rows = math.ceil(#presets / PRESET_COLUMNS)
-        local height = PAD + BAR_HEIGHT + 6 + 20 + 12 + 14 + 4 + 20 + PAD
+        local height = PAD + BAR_HEIGHT + 6 + 20 + PAD
         if rows > 0 then
             height = height + 12 + 14 + 4 + rows * PRESET_HEIGHT + (rows - 1) * PRESET_GAP
         end
-        popup:SetHeight(height)
+        self:SetHeight(height)
     end
 
-    f.SetHandleColor = function(self, handle, color)
+    p.SetHandleColor = function(self, handle, color)
         handle.onChange = nil
         handle:SetOptionData({
             label = '',
             currentValue = function() return color end,
             onChange = function(value)
+                local owner = self.owner
+                if not owner then
+                    return
+                end
                 if handle == self.startHandle then
                     local seed = self.barColorSeed
-                    self.value.from = not (seed and SameColor(value, seed)) and CopyColor(value) or nil
+                    owner.value.from = not (seed and SameColor(value, seed)) and CopyColor(value) or nil
                 else
-                    self.value.to = CopyColor(value)
+                    owner.value.to = CopyColor(value)
                 end
                 self:Commit(true)
             end,
         })
     end
 
-    f.RefreshHandleState = function(self)
-        local allowBarColor = self.optionData and self.optionData.allowBarColor
-        local from = self.value.from
-        self.barColorBtn:SetShown(allowBarColor and from ~= nil)
-        self.swapBtn:SetShown(from ~= nil)
+    p.RefreshHandleState = function(self)
+        local owner = self.owner
+        local from = owner.value.from
+        self.barColorBtn:SetShown(owner.optionData and owner.optionData.allowBarColor and from ~= nil)
+        self.swapBtn:SetEnabled(from ~= nil)
+        self.swapBtn:SetAlpha(from and 1 or 0.3)
     end
 
-    f.RefreshHandles = function(self)
-        local from = self.value.from
-        self.barColorSeed = not from and self:GetBarColor() or nil
+    p.RefreshHandles = function(self)
+        local owner = self.owner
+        local from = owner.value.from
+        self.barColorSeed = not from and GetBarColor(owner) or nil
         self:SetHandleColor(self.startHandle, from or self.barColorSeed)
-        self:SetHandleColor(self.endHandle, self.value.to)
+        self:SetHandleColor(self.endHandle, owner.value.to)
         self:RefreshHandleState()
     end
 
-    f.RefreshVisuals = function(self)
-        local barColor = self:GetBarColor()
-        PaintGradient(self.swatchBase, self.swatchOverlay, self.value, barColor)
-        PaintGradient(self.barBase, self.barOverlay, self.value, barColor)
+    p.RefreshBar = function(self)
+        PaintGradient(self.barBase, self.barOverlay, self.owner.value, GetBarColor(self.owner))
     end
 
     -- fromHandle: change came from a handle's own picker, so the handles are already up to date
-    f.Commit = function(self, fromHandle)
+    p.Commit = function(self, fromHandle)
         if fromHandle then
             self:RefreshHandleState()
         else
             self:RefreshHandles()
         end
-        self:RefreshVisuals()
+        self:RefreshBar()
+        self.owner:Commit()
+    end
+
+    p.Close = function(self)
+        self.startHandle:ClosePicker()
+        self.endHandle:ClosePicker()
+        self:Hide()
+        self.overlay:Hide()
+        self.owner = nil
+    end
+
+    p.Open = function(self, owner)
+        if self.owner then
+            self:Close()
+        end
+        self.owner = owner
+        local texture = owner.optionData and owner.optionData.texture
+        if type(texture) == 'function' then
+            texture = texture()
+        end
+        texture = texture or EXFrames.assets.textures.solidWhite
+        self.barBase:SetTexture(texture)
+        self.barOverlay:SetTexture(texture)
+        self:ClearAllPoints()
+        self:SetPoint('TOPLEFT', owner.swatch, 'BOTTOMLEFT', 0, -4)
+        self:LayoutPresets()
+        self:RefreshHandles()
+        self:RefreshBar()
+        self.overlay:Show()
+        self:Show()
+    end
+
+    overlay:SetScript('OnMouseDown', function()
+        if p:IsMouseOver() or (p.owner and p.owner:IsMouseOver()) then
+            return
+        end
+        p:Close()
+    end)
+
+    return p
+end
+
+local function ConfigureFrame(f)
+    f:SetHeight(20)
+    f.value = CopyValue()
+
+    local gradientTextures = EXFrames.assets.textures.input.gradient
+    local swatch = CreateFrame('Frame', nil, f)
+    swatch:SetSize(30, 20)
+    swatch:SetPoint('LEFT')
+    f.swatch = swatch
+    f.swatchBase, f.swatchOverlay = CreateGradientSwatch(swatch, gradientTextures.bg)
+    -- border.png is 1px larger on each side than bg.png, scaled the same way (40px -> 30)
+    local swatchBorder = swatch:CreateTexture(nil, 'OVERLAY')
+    swatchBorder:SetPoint('TOPLEFT', -0.75, 0.75)
+    swatchBorder:SetPoint('BOTTOMRIGHT', 0.75, -0.75)
+    swatchBorder:SetTexture(gradientTextures.border)
+
+    local label = f:CreateFontString(nil, 'OVERLAY')
+    label:SetFont(EXFrames.assets.font.default(), 11, 'OUTLINE')
+    label:SetPoint('LEFT', swatch, 'RIGHT', 5, 0)
+    f.label = label
+
+    f.IsPopupOpen = function(self)
+        return popup and popup.owner == self
+    end
+
+    f.RefreshSwatch = function(self)
+        PaintGradient(self.swatchBase, self.swatchOverlay, self.value, GetBarColor(self))
+    end
+
+    f.Commit = function(self)
+        self:RefreshSwatch()
         if self.onChange then
             self.onChange(CopyValue(self.value))
         end
@@ -324,27 +396,9 @@ local function ConfigureFrame(f)
     end
 
     f.ClosePopup = function(self)
-        self.startHandle:ClosePicker()
-        self.endHandle:ClosePicker()
-        self.popup:Hide()
-        self.overlay:Hide()
-    end
-
-    f.OpenPopup = function(self)
-        local texture = self.optionData and self.optionData.texture
-        if type(texture) == 'function' then
-            texture = texture()
+        if self:IsPopupOpen() then
+            popup:Close()
         end
-        texture = texture or EXFrames.assets.textures.solidWhite
-        self.barBase:SetTexture(texture)
-        self.barOverlay:SetTexture(texture)
-        popup:ClearAllPoints()
-        popup:SetPoint('TOPLEFT', swatch, 'BOTTOMLEFT', 0, -4)
-        self:LayoutPresets()
-        self:RefreshHandles()
-        self:RefreshVisuals()
-        self.overlay:Show()
-        popup:Show()
     end
 
     f.SetOptionData = function(self, option)
@@ -353,28 +407,23 @@ local function ConfigureFrame(f)
         self:SetLabel(option.label)
         self.value = CopyValue(option.currentValue and option.currentValue())
         if not option.allowBarColor and not self.value.from then
-            self.value.from = self:GetBarColor()
+            self.value.from = GetBarColor(self)
         end
-        self:RefreshVisuals()
-        if popup:IsShown() then
-            self:RefreshHandles()
+        self:RefreshSwatch()
+        if self:IsPopupOpen() then
+            popup:RefreshHandles()
+            popup:RefreshBar()
         end
         self.onChange = option.onChange
     end
 
     f:SetScript('OnClick', function(self)
-        if popup:IsShown() then
-            self:ClosePopup()
-        else
-            self:OpenPopup()
-        end
-    end)
-
-    overlay:SetScript('OnMouseDown', function()
-        if popup:IsMouseOver() or f:IsMouseOver() then
+        if self:IsPopupOpen() then
+            popup:Close()
             return
         end
-        f:ClosePopup()
+        popup = popup or CreatePopup()
+        popup:Open(self)
     end)
 
     f.configured = true

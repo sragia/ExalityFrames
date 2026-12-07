@@ -304,6 +304,51 @@ ns.EXFrames.ApplyInputBorder = function(self, frame, borderSize)
   return frame.PPBorder
 end
 
+local function AddCornerMask(texture, corner, parent, ...)
+  local mask = parent:CreateMaskTexture()
+  mask:SetTexture(texture, 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+  mask:SetTextureSliceMargins(corner, corner, corner, corner)
+  mask:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+  mask:SetAllPoints(parent)
+  for i = 1, select('#', ...) do
+    select(i, ...):AddMaskTexture(mask)
+  end
+  return mask
+end
+
+-- Rounds the corners (5px) of the given textures to the parent's rect
+ns.EXFrames.AddRoundedMask = function(self, parent, ...)
+  return AddCornerMask(self.assets.textures.generic.bg5, 5, parent, ...)
+end
+
+-- Same as AddRoundedMask with 3px corners, for small swatches
+ns.EXFrames.AddSmallRoundedMask = function(self, parent, ...)
+  return AddCornerMask(self.assets.textures.generic.bg3, 3, parent, ...)
+end
+
+-- Rounded (5px) popup background with a soft shadow outside the frame and a border on top
+ns.EXFrames.ApplyPopupChrome = function(self, frame)
+  local generic = self.assets.textures.generic
+  local shadow, corner = 7, 5
+
+  local bg = frame:CreateTexture(nil, 'BACKGROUND')
+  bg:SetPoint('TOPLEFT', -shadow, shadow)
+  bg:SetPoint('BOTTOMRIGHT', shadow, -shadow)
+  bg:SetTexture(generic.shadowBg5)
+  bg:SetTextureSliceMargins(shadow + corner, shadow + corner, shadow + corner, shadow + corner)
+  bg:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+  bg:SetVertexColor(unpack(self.Theme.backgroundDeep))
+
+  local border = frame:CreateTexture(nil, 'BORDER')
+  border:SetAllPoints()
+  border:SetTexture(generic.border5)
+  border:SetTextureSliceMargins(corner + 1, corner + 1, corner + 1, corner + 1)
+  border:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+  border:SetVertexColor(unpack(self.Theme.border))
+
+  frame.PopupBg, frame.PopupBorder = bg, border
+end
+
 ---@param options? { fillColor?: number[], borderColor?: number[], borderSize?: number, borderShown?: boolean, fillKey?: string }
 ns.EXFrames.ApplyPanelChrome = function(self, frame, options)
   options = options or {}
@@ -423,6 +468,7 @@ ns.EXFrames.Theme = {
   textMuted       = { 0.357, 0.384, 0.431, 1 },             -- #5b626e
   danger          = { 0.502, 0.067, 0.000, 1 },             -- close / destructive
   dangerHover     = { 0.671, 0.090, 0.000, 1 },
+  dangerDark      = { 0.341, 0.039, 0.000, 1 },
   success         = { 0.173, 0.569, 0.000, 1 },
   successDark     = { 0.125, 0.412, 0.000, 1 },
   inProgress      = { 242 / 255, 109 / 255, 0, 1 },      -- #f26d00
@@ -736,6 +782,14 @@ ns.EXFrames.assets = {
     scrollThumb = BASE_PATH .. "Assets\\scroll-thumb.png",
     scrollTrack = BASE_PATH .. "Assets\\scroll-track.png",
 
+    -- Rounded corner 9-slice shapes (3px / 5px). shadowBg has a 7px shadow around the same shape.
+    generic = {
+      bg3 = BASE_PATH .. "Assets\\Generics\\3px-bg.png",
+      bg5 = BASE_PATH .. "Assets\\Generics\\5px-bg.png",
+      border5 = BASE_PATH .. "Assets\\Generics\\5px-border.png",
+      shadowBg5 = BASE_PATH .. "Assets\\Generics\\5px-shadow-bg.png",
+    },
+
     -- Swap these for proper 9-slice PNGs when ready. See TEXTURE_GUIDE.md.
     ui = {
       panelBg        = BASE_PATH .. "Assets\\UI\\panel-bg.png",         -- fill,   margins 20
@@ -781,6 +835,17 @@ ns.EXFrames.assets = {
       colorPicker = {
         hueVertical = BASE_PATH .. 'Assets\\Inputs\\color-picker\\hue_vertical.png',
         alphaChecker = BASE_PATH .. 'Assets\\Inputs\\color-picker\\alpha_checker.png',
+        marker = BASE_PATH .. 'Assets\\Inputs\\color-picker\\marker.png',
+        lineSelector = BASE_PATH .. 'Assets\\Inputs\\color-picker\\line-selector.png',
+        copy = BASE_PATH .. 'Assets\\Inputs\\color-picker\\copy-icon.png',
+        paste = BASE_PATH .. 'Assets\\Inputs\\color-picker\\paste-icon.png',
+      },
+      gradient = {
+        bg = BASE_PATH .. 'Assets\\Inputs\\gradient\\bg.png',
+        border = BASE_PATH .. 'Assets\\Inputs\\gradient\\border.png',
+        lighten = BASE_PATH .. 'Assets\\Inputs\\gradient\\lighten-icon.png',
+        swap = BASE_PATH .. 'Assets\\Inputs\\gradient\\swap-icon.png',
+        darken = BASE_PATH .. 'Assets\\Inputs\\gradient\\darken-icon.png',
       },
     },
     icon = {
