@@ -1,4 +1,4 @@
-local _, ns = ...
+local addonName, ns = ...
 
 ---@class ExalityFrames
 local EXFrames = ns.EXFrames
@@ -322,7 +322,7 @@ local function createPanel(frameName)
 end
 
 listMenu.Init = function(self)
-    self.panel = createPanel('ExalityUIListMenu')
+    self.panel = createPanel(addonName .. 'ListMenu')
 end
 
 listMenu.IsOpen = function(self)
