@@ -21,6 +21,7 @@
   <Script file="Frames/Inputs/Description.lua" /> 
   <Script file="Frames/Inputs/Disclaimer.lua" />
   <Script file="Frames/Inputs/ColorPicker.lua" />
+  <Script file="Frames/Inputs/GradientPicker.lua" />
   <Script file="Frames/Inputs/SlimDropdown.lua" />
   <Script file="Frames/Inputs/AnchorPoint.lua" />
   <Script file="Frames/OptionFrames/ModuleItem.lua" />
