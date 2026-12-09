@@ -426,6 +426,14 @@ local function ConfigureFrame(f)
         popup:Open(self)
     end)
 
+    f:HookScript('OnHide', function(self)
+        if self:IsPopupOpen() then
+            popup.startHandle:ClosePicker(true)
+            popup.endHandle:ClosePicker(true)
+            popup:Close()
+        end
+    end)
+
     f.configured = true
 end
 

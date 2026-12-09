@@ -84,12 +84,7 @@ local function GetInfoText(option)
 end
 
 local function UpdateExpandIcon(f)
-    local icons = EXFrames.assets.textures.icon
-    if f.isExpanded then
-        f.expandIcon:SetTexture(icons.eyeOff)
-    else
-        f.expandIcon:SetTexture(icons.eye)
-    end
+    f.expandIcon:SetRotation(f.isExpanded and 0 or math.rad(-90))
     ApplyExpandIconColor(f)
 end
 
@@ -131,8 +126,8 @@ local function ConfigureFrame(f)
     f.title = title
 
     local expandIcon = header:CreateTexture(nil, 'OVERLAY')
-    expandIcon:SetTexture(EXFrames.assets.textures.icon.eyeOff)
-    expandIcon:SetSize(14, 14)
+    expandIcon:SetTexture(EXFrames.assets.textures.icon.chevronDown)
+    expandIcon:SetSize(12, 12)
     expandIcon:SetPoint('RIGHT', -10, 0)
     f.expandIcon = expandIcon
 

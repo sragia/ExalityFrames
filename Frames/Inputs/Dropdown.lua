@@ -438,6 +438,8 @@ local function ConfigureFrame(f, options)
                 if f.getOptionsFn then
                     f:SetOptions(f.getOptionsFn())
                 end
+                -- The list lives under UIParent; match the dropdown's scale so rows span its full width.
+                f.optionContainer:SetScale(f:GetEffectiveScale() / UIParent:GetEffectiveScale())
                 f.optionContainer:Show()
                 PopulateOptions(f, f.options or {}, f.frameOptions, f.value)
                 f.optionContainer.openAnim:Restart()

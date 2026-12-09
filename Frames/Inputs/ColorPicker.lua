@@ -921,6 +921,11 @@ local function ConfigureFrame(f)
         end
     end)
 
+    -- Picker lives under UIParent; close it with its window and keep the previewed color, reverting would apply a change
+    f:HookScript("OnHide", function(self)
+        self:ClosePicker(true)
+    end)
+
     f.configured = true
 end
 

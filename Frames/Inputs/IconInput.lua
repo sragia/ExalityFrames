@@ -638,6 +638,14 @@ local function ConfigureFrame(f)
     end)
 
     f:SetHeight(labelOffset + iconSize)
+    f:HookScript('OnHide', function(self)
+        if popup and popup.owner == self and popup:IsShown() then
+            popup.onAccept = nil
+            popup.owner = nil
+            popup:Hide()
+        end
+    end)
+
     f.configured = true
 end
 

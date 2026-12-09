@@ -88,6 +88,8 @@ local function ConfigureFrame(f)
             flex = spec.flex,
             width = spec.width,
             widthPercent = spec.widthPercent,
+            gridPercent = spec.gridPercent,
+            gridOffset = spec.gridOffset,
             height = spec.height,
             align = spec.align,
         })
@@ -114,8 +116,10 @@ local function ConfigureFrame(f)
             local fixed = 0
             local flexTotal = 0
             local visible = 0
+            -- Grid items keep their column slot (percent of the row incl. one gap) so columns line up across rows.
+            local gridUnit = (innerWidth + gap) / 100
             for _, item in ipairs(self.items) do
-                if item.frame:IsShown() then
+                if item.frame:IsShown() and not item.gridPercent then
                     visible = visible + 1
                     if item.width then
                         fixed = fixed + item.width
@@ -134,6 +138,11 @@ local function ConfigureFrame(f)
             for _, item in ipairs(self.items) do
                 if item.frame:IsShown() and not layoutContainsAncestorChild(self, item.frame) then
                     local childWidth = item.width
+                    local childX = x
+                    if item.gridPercent then
+                        childX = self.padLeft + item.gridOffset * gridUnit
+                        childWidth = math.max(1, item.gridPercent * gridUnit - gap)
+                    end
                     if not childWidth and item.widthPercent then
                         childWidth = innerWidth * item.widthPercent / 100
                     end
@@ -155,10 +164,12 @@ local function ConfigureFrame(f)
                     rowHeight = math.max(rowHeight, childHeight)
                     table.insert(placements, {
                         item = item,
-                        x = x,
+                        x = childX,
                         height = childHeight,
                     })
-                    x = x + childWidth + gap
+                    if not item.gridPercent then
+                        x = x + childWidth + gap
+                    end
                 end
             end
             local rowBottom = y - rowHeight
