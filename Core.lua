@@ -612,6 +612,36 @@ ns.EXFrames.utils = {
 
       return ag
     end,
+    slideIn = function(f, xOff, yOff, duration)
+      local group = f.exfSlideIn
+      if not group then
+        group = f:CreateAnimationGroup()
+        group.offset = group:CreateAnimation('Translation')
+        group.offset:SetOrder(1)
+        group.offset:SetDuration(0)
+        local hide = group:CreateAnimation('Alpha')
+        hide:SetOrder(1)
+        hide:SetFromAlpha(0)
+        hide:SetToAlpha(0)
+        hide:SetDuration(0)
+        group.move = group:CreateAnimation('Translation')
+        group.move:SetOrder(2)
+        group.move:SetSmoothing('OUT')
+        group.fade = group:CreateAnimation('Alpha')
+        group.fade:SetOrder(2)
+        group.fade:SetFromAlpha(0)
+        group.fade:SetToAlpha(1)
+        group.fade:SetSmoothing('OUT')
+        f.exfSlideIn = group
+      end
+      group:Stop()
+      group.offset:SetOffset(xOff, yOff)
+      group.move:SetOffset(-xOff, -yOff)
+      group.move:SetDuration(duration)
+      group.fade:SetDuration(duration)
+      group:Play()
+      return group
+    end,
     move = function(f, duration, xOff, yOff, ag)
       ag = ag or f:CreateAnimationGroup()
       local translate = ag:CreateAnimation('Translation')

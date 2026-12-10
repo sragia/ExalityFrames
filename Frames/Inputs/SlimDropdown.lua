@@ -184,12 +184,23 @@ local function ConfigureFrame(f, options)
         optionContainer:SetHeight(1)
         optionContainer:SetPoint('TOPLEFT', f, 'BOTTOMLEFT', 0, -5)
         optionContainer:SetPoint('TOPRIGHT', f, 'BOTTOMRIGHT', 0, -5)
-        optionContainer:SetFrameStrata('FULLSCREEN_DIALOG')
+        optionContainer:SetFrameStrata('TOOLTIP')
         optionContainer:SetFrameLevel(99)
         f.optionContainer = optionContainer
         optionContainer:Hide()
         optionContainer:SetScript('OnEnter', function() end)
         optionContainer:SetScript('OnLeave', function() end)
+        optionContainer:SetScript('OnShow', function(self)
+            self:RegisterEvent('GLOBAL_MOUSE_DOWN')
+        end)
+        optionContainer:SetScript('OnHide', function(self)
+            self:UnregisterEvent('GLOBAL_MOUSE_DOWN')
+        end)
+        optionContainer:SetScript('OnEvent', function(self)
+            if f.isOpen and not self:IsMouseOver() and not f:IsMouseOver() then
+                f:SetValue('isOpen', false)
+            end
+        end)
     end
 
     if (options.initial) then
